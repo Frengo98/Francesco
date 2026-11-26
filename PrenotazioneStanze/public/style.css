@@ -103,7 +103,9 @@ tbody tr:nth-child(even) { background: #F8FDFD; }
 .availability-weekdays { margin-bottom: 6px; color: var(--muted); font-size: 9px; font-weight: 800; text-align: center; text-transform: uppercase; }
 .availability-day, .availability-empty { min-height: 62px; border-radius: 8px; }
 .availability-day { display: flex; flex-direction: column; justify-content: space-between; padding: 8px; border: 1px solid; }
+.availability-day-date { display: flex; min-width: 0; align-items: baseline; flex-wrap: wrap; gap: 3px; }
 .availability-day-number { color: var(--navy); font-size: 12px; font-weight: 800; }
+.availability-holiday { min-width: 0; color: #A63F62; font-size: 7px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
 .availability-day-status { font-size: 8px; font-weight: 750; }
 .availability-booking-details { position: relative; margin-top: 5px; font-size: 8px; line-height: 1.3; }
 .availability-booking-details[open] { z-index: 5; }
@@ -137,6 +139,7 @@ tbody tr:nth-child(even) { background: #F8FDFD; }
 .directory-remove:hover, .directory-remove:focus-visible { color: var(--white); background: #A63F62; }
 .empty-note { margin: 0; color: var(--muted); font-size: 10px; }
 .manager-bookings-heading { margin: 8px 0 12px; }
+.manager-booking-filters { margin-bottom: 13px; }
 .manager-table { min-width: 1080px; }
 .manager-edit-fields .event-description-field { grid-column: 1 / -1; }
 .manager-table th { background: #FCEAF3; }

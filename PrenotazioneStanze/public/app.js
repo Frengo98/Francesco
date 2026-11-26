@@ -69,6 +69,48 @@ function formatOccupiedTime(booking, date) {
   return "Tutto il giorno";
 }
 
+function italianHolidays(year) {
+  const holidays = new Map();
+  const addHoliday = (date, name) => {
+    const existing = holidays.get(date);
+    holidays.set(date, existing ? `${existing} · ${name}` : name);
+  };
+  [
+    [0, 1, "Capodanno"],
+    [0, 6, "Epifania"],
+    [3, 25, "Liberazione"],
+    [4, 1, "Festa del Lavoro"],
+    [5, 2, "Festa della Repubblica"],
+    [7, 15, "Ferragosto"],
+    [10, 1, "Tutti i Santi"],
+    [11, 8, "Immacolata Concezione"],
+    [11, 25, "Natale"],
+    [11, 26, "Santo Stefano"],
+  ].forEach(([month, day, name]) => {
+    addHoliday(localDateValue(new Date(year, month, day)), name);
+  });
+  const century = Math.floor(year / 100);
+  const yearInCentury = year % 100;
+  const yearIn19YearCycle = year % 19;
+  const leapCentury = Math.floor(century / 4);
+  const centuryRemainder = century % 4;
+  const lunarCorrection = Math.floor((century + 8) / 25);
+  const solarCorrection = Math.floor((century - lunarCorrection + 1) / 3);
+  const epact = (19 * yearIn19YearCycle + century - leapCentury - solarCorrection + 15) % 30;
+  const leapYearCorrection = Math.floor(yearInCentury / 4);
+  const yearRemainder = yearInCentury % 4;
+  const weekdayCorrection =
+    (32 + 2 * centuryRemainder + 2 * leapYearCorrection - epact - yearRemainder) % 7;
+  const fullMoonCorrection = Math.floor((yearIn19YearCycle + 11 * epact + 22 * weekdayCorrection) / 451);
+  const easterMonth = Math.floor((epact + weekdayCorrection - 7 * fullMoonCorrection + 114) / 31);
+  const easterDay = ((epact + weekdayCorrection - 7 * fullMoonCorrection + 114) % 31) + 1;
+  const easterSunday = new Date(year, easterMonth - 1, easterDay);
+  addHoliday(localDateValue(easterSunday), "Pasqua");
+  easterSunday.setDate(easterSunday.getDate() + 1);
+  addHoliday(localDateValue(easterSunday), "Lunedì dell'Angelo");
+  return holidays;
+}
+
 function formatPeriod(booking) {
   return booking.startDate === booking.endDate
     ? formatDate(booking.startDate)
@@ -190,6 +232,7 @@ function renderAvailabilityCalendar() {
   const dayCount = new Date(year, monthIndex + 1, 0).getDate();
   const firstDayOffset = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
   const roomBookings = state.calendar.filter((booking) => booking.roomId === roomId);
+  const holidays = italianHolidays(year);
   const cells = Array.from({ length: firstDayOffset }, () =>
     '<span class="availability-empty" aria-hidden="true"></span>',
   );
@@ -222,9 +265,13 @@ function renderAvailabilityCalendar() {
     const dateLabel = new Intl.DateTimeFormat("it-IT", {
       weekday: "long", day: "numeric", month: "long", year: "numeric",
     }).format(new Date(year, monthIndex, day, 12));
+    const holiday = holidays.get(date);
     cells.push(
-      `<div class="availability-day ${status}" role="gridcell" aria-label="${escapeHtml(`${dateLabel}, ${statusLabel.toLocaleLowerCase("it")}${isOccupied ? `, ${bookingCountLabel}` : ""}`)}">
-        <span class="availability-day-number">${day}</span>
+      `<div class="availability-day ${status}" role="gridcell" aria-label="${escapeHtml(`${dateLabel}${holiday ? `, ${holiday}` : ""}, ${statusLabel.toLocaleLowerCase("it")}${isOccupied ? `, ${bookingCountLabel}` : ""}`)}">
+        <div class="availability-day-date">
+          <span class="availability-day-number">${day}</span>
+          ${holiday ? `<span class="availability-holiday" title="${escapeHtml(holiday)}">${escapeHtml(holiday)}</span>` : ""}
+        </div>
         <span class="availability-day-status">${statusLabel}</span>
         ${details}
       </div>`,
@@ -242,11 +289,22 @@ function renderManagerAccess() {
 
 function renderManagerBookings() {
   const body = $("#manager-bookings");
-  if (!state.bookings.length) {
-    body.innerHTML = '<tr><td class="table-empty" colspan="7">Non ci sono ancora prenotazioni.</td></tr>';
+  const query = $("#manager-room-filter").value.trim().toLocaleLowerCase("it");
+  const selectedDate = $("#manager-date-filter").value;
+  const bookings = state.bookings.filter((booking) => {
+    const matchesRoom = booking.roomName.toLocaleLowerCase("it").includes(query);
+    const matchesDate = !selectedDate
+      || (booking.startDate <= selectedDate && booking.endDate >= selectedDate);
+    return matchesRoom && matchesDate;
+  });
+  if (!bookings.length) {
+    const message = state.bookings.length
+      ? "Nessuna prenotazione corrisponde ai filtri."
+      : "Non ci sono ancora prenotazioni.";
+    body.innerHTML = `<tr><td class="table-empty" colspan="8">${message}</td></tr>`;
     return;
   }
-  body.innerHTML = state.bookings.map((booking) =>
+  body.innerHTML = bookings.map((booking) =>
     `<tr>
       <td><span class="room-name">${escapeHtml(booking.roomName)}</span></td>
       <td>${escapeHtml(formatPeriod(booking))}</td>
@@ -380,6 +438,8 @@ $("#edit-form").elements.startDate.addEventListener("change", () =>
 );
 $("#calendar-room-filter").addEventListener("input", renderCalendar);
 $("#calendar-date-filter").addEventListener("change", renderCalendar);
+$("#manager-room-filter").addEventListener("input", renderManagerBookings);
+$("#manager-date-filter").addEventListener("change", renderManagerBookings);
 $("#availability-room").addEventListener("change", renderAvailabilityCalendar);
 $("#availability-previous").addEventListener("click", () => {
   state.availabilityMonth = new Date(
@@ -402,6 +462,11 @@ $("#clear-calendar-filters").addEventListener("click", () => {
   $("#calendar-room-filter").value = "";
   $("#calendar-date-filter").value = "";
   renderCalendar();
+});
+$("#clear-manager-filters").addEventListener("click", () => {
+  $("#manager-room-filter").value = "";
+  $("#manager-date-filter").value = "";
+  renderManagerBookings();
 });
 
 $("#booking-form").addEventListener("submit", async (event) => {

@@ -58,30 +58,6 @@
       </div>
     </section>
 
-    <section id="calendar" class="calendar-section">
-      <div class="section-heading calendar-heading">
-        <div><p class="eyebrow">CALENDARIO CONDIVISO</p><h2>Stanze già prenotate</h2></div>
-      </div>
-      <div class="calendar-panel">
-        <div class="calendar-filters">
-          <label class="filter-field">Cerca per stanza
-            <input id="calendar-room-filter" type="search" placeholder="Es. cappella, teatro…" autocomplete="off">
-          </label>
-          <label class="filter-field">Filtra per data
-            <input id="calendar-date-filter" type="date">
-          </label>
-          <button id="clear-calendar-filters" class="button button-quiet" type="button">Azzera filtri</button>
-        </div>
-        <div class="table-wrap">
-          <table class="calendar-table">
-            <thead><tr><th>Stanza</th><th>Dal</th><th>Al</th><th>Orario</th><th>Inserita il</th><th>Gruppo</th><th>Descrizione evento</th><th>Utenza</th><th>Referente</th><th>Azioni</th></tr></thead>
-            <tbody id="calendar-bookings"><tr><td class="table-empty" colspan="10">Caricamento prenotazioni…</td></tr></tbody>
-          </table>
-        </div>
-        <p class="calendar-privacy">Tutti possono consultare e correggere i dati delle prenotazioni.</p>
-      </div>
-    </section>
-
     <section id="prenota" class="booking-section">
       <div class="section-heading">
         <div><p class="eyebrow">NUOVA PRENOTAZIONE</p><h2>Seleziona spazio e periodo</h2></div>
@@ -140,6 +116,30 @@
       </form>
     </section>
 
+    <section id="calendar" class="calendar-section">
+      <div class="section-heading calendar-heading">
+        <div><p class="eyebrow">CALENDARIO CONDIVISO</p><h2>Stanze già prenotate</h2></div>
+      </div>
+      <div class="calendar-panel">
+        <div class="calendar-filters">
+          <label class="filter-field">Cerca per stanza
+            <input id="calendar-room-filter" type="search" placeholder="Es. cappella, teatro…" autocomplete="off">
+          </label>
+          <label class="filter-field">Filtra per data
+            <input id="calendar-date-filter" type="date">
+          </label>
+          <button id="clear-calendar-filters" class="button button-quiet" type="button">Azzera filtri</button>
+        </div>
+        <div class="table-wrap">
+          <table class="calendar-table">
+            <thead><tr><th>Stanza</th><th>Dal</th><th>Al</th><th>Orario</th><th>Inserita il</th><th>Gruppo</th><th>Descrizione evento</th><th>Utenza</th><th>Referente</th><th>Azioni</th></tr></thead>
+            <tbody id="calendar-bookings"><tr><td class="table-empty" colspan="10">Caricamento prenotazioni…</td></tr></tbody>
+          </table>
+        </div>
+        <p class="calendar-privacy">Tutti possono consultare e correggere i dati delle prenotazioni.</p>
+      </div>
+    </section>
+
     <section id="manager-panel" class="manager-section hidden">
       <div class="section-heading">
         <div><p class="eyebrow">GESTIONE RISERVATA</p><h2>Pannello manager</h2></div>
@@ -179,6 +179,15 @@
       </div>
       <div class="section-heading manager-bookings-heading">
         <div><p class="eyebrow">PRENOTAZIONI</p><h2>Gestisci le prenotazioni</h2></div>
+      </div>
+      <div class="calendar-filters manager-booking-filters">
+        <label class="filter-field">Cerca per stanza
+          <input id="manager-room-filter" type="search" placeholder="Es. cappella, teatro…" autocomplete="off">
+        </label>
+        <label class="filter-field">Filtra per data
+          <input id="manager-date-filter" type="date">
+        </label>
+        <button id="clear-manager-filters" class="button button-quiet" type="button">Azzera filtri</button>
       </div>
       <div class="table-wrap">
         <table class="manager-table">
