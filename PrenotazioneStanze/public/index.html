@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#00F0FF">
+  <title>Prenotazioni stanze — Cuore Immacolato di Maria</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Prenotazioni stanze, pagina iniziale">
+      <img class="brand-logo" src="/images/church-logo.png" alt="Prenotazioni stanze - Cuore Immacolato di Maria - oratorio San Filippo Neri">
+    </a>
+    <button id="manager-open" class="button button-manager" type="button">Area manager</button>
+    <button id="manager-logout" class="button button-quiet hidden" type="button">Esci</button>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <div class="intro-brand-card">
+        <h1 class="intro-brand-title">Prenotazioni stanze</h1>
+        <p class="intro-brand-subtitle">Cuore Immacolato di Maria - oratorio San Filippo Neri</p>
+      </div>
+      <aside class="welcome-card">
+        <p class="eyebrow">COME INSERIRE E CONSULTARE</p>
+        <p class="welcome-description">Per inserire una richiesta, compila il modulo con stanza, periodo, orario, gruppo, utenza e referente; puoi anche impostare una ripetizione settimanale. Per consultare le prenotazioni già inserite, usa l'elenco e i filtri qui sotto oppure seleziona una stanza nel calendario per vedere i giorni occupati e liberi.</p>
+      </aside>
+    </section>
+
+    <section id="availability" class="calendar-section">
+      <div class="calendar-panel">
+        <section class="availability-section" aria-labelledby="availability-title">
+          <div class="availability-heading">
+            <div>
+              <p class="eyebrow">GIORNI OCCUPATI E LIBERI</p>
+              <h3 id="availability-title">Disponibilità per stanza</h3>
+            </div>
+            <label class="filter-field">Seleziona stanza
+              <select id="availability-room"></select>
+            </label>
+            <div class="availability-month-controls">
+              <button id="availability-previous" class="button button-quiet" type="button" aria-label="Mese precedente">←</button>
+              <strong id="availability-month" aria-live="polite"></strong>
+              <button id="availability-next" class="button button-quiet" type="button" aria-label="Mese successivo">→</button>
+            </div>
+          </div>
+          <div class="availability-legend" aria-label="Legenda">
+            <span><i class="availability-swatch free" aria-hidden="true"></i> Libera</span>
+            <span><i class="availability-swatch occupied" aria-hidden="true"></i> Occupata</span>
+            <span><i class="availability-swatch past" aria-hidden="true"></i> Passata</span>
+          </div>
+          <div class="availability-weekdays" aria-hidden="true">
+            <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
+          </div>
+          <div id="availability-days" class="availability-days" role="grid" aria-labelledby="availability-month"></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="calendar" class="calendar-section">
+      <div class="section-heading calendar-heading">
+        <div><p class="eyebrow">CALENDARIO CONDIVISO</p><h2>Stanze già prenotate</h2></div>
+      </div>
+      <div class="calendar-panel">
+        <div class="calendar-filters">
+          <label class="filter-field">Cerca per stanza
+            <input id="calendar-room-filter" type="search" placeholder="Es. cappella, teatro…" autocomplete="off">
+          </label>
+          <label class="filter-field">Filtra per data
+            <input id="calendar-date-filter" type="date">
+          </label>
+          <button id="clear-calendar-filters" class="button button-quiet" type="button">Azzera filtri</button>
+        </div>
+        <div class="table-wrap">
+          <table class="calendar-table">
+            <thead><tr><th>Stanza</th><th>Dal</th><th>Al</th><th>Orario</th><th>Inserita il</th><th>Gruppo</th><th>Descrizione evento</th><th>Utenza</th><th>Referente</th><th>Azioni</th></tr></thead>
+            <tbody id="calendar-bookings"><tr><td class="table-empty" colspan="10">Caricamento prenotazioni…</td></tr></tbody>
+          </table>
+        </div>
+        <p class="calendar-privacy">Tutti possono consultare e correggere i dati delle prenotazioni.</p>
+      </div>
+    </section>
+
+    <section id="prenota" class="booking-section">
+      <div class="section-heading">
+        <div><p class="eyebrow">NUOVA PRENOTAZIONE</p><h2>Seleziona spazio e periodo</h2></div>
+        <span class="section-note">Tutti i campi obbligatori</span>
+      </div>
+      <p class="booking-description">Scegli una stanza, indica il periodo e il gruppo parrocchiale. Puoi consultare le prenotazioni già inserite prima di inviare la tua.</p>
+      <form id="booking-form" class="booking-form">
+        <div class="form-grid booking-fields">
+          <label class="field">Stanza *
+            <select id="room" name="roomId" required></select>
+          </label>
+          <label class="field">Gruppo parrocchiale *
+            <select id="group" name="groupName" required><option value="">Seleziona il gruppo</option></select>
+          </label>
+          <label class="field">Descrizione evento (facoltativa)
+            <textarea name="eventDescription" maxlength="500" rows="2" placeholder="Es. incontro di catechismo, riunione..."></textarea>
+          </label>
+          <label class="field">Data da *
+            <input id="start-date" name="startDate" type="date" required>
+          </label>
+          <label class="field">Data a *
+            <input id="end-date" name="endDate" type="date" required>
+          </label>
+          <label class="field">Ripeti evento
+            <select id="repeat-weekday" name="repeatWeekday">
+              <option value="">Nessuna ripetizione</option>
+              <option value="0">Ogni lunedì</option>
+              <option value="1">Ogni martedì</option>
+              <option value="2">Ogni mercoledì</option>
+              <option value="3">Ogni giovedì</option>
+              <option value="4">Ogni venerdì</option>
+              <option value="5">Ogni sabato</option>
+              <option value="6">Ogni domenica</option>
+            </select>
+          </label>
+          <label id="repeat-until-field" class="field hidden">Ripeti fino al *
+            <input id="repeat-until" name="repeatUntil" type="date" disabled>
+          </label>
+          <label class="field">Orario di inizio *
+            <input id="start-time" name="startTime" type="time" step="60" required>
+          </label>
+          <label class="field">Orario di fine *
+            <input id="end-time" name="endTime" type="time" step="60" required>
+          </label>
+          <label class="field">Il tuo nome (utenza) *
+            <select name="userName" required><option value="">Seleziona l'utenza</option></select>
+          </label>
+          <label class="field">Referente *
+            <select name="contactPerson" required><option value="">Seleziona il referente</option></select>
+          </label>
+        </div>
+        <p id="repeat-help" class="repeat-help hidden">La prima occorrenza sarà il primo giorno selezionato a partire dalla data iniziale. Puoi creare fino a 52 occorrenze.</p>
+        <p id="form-error" class="form-error" role="alert"></p>
+        <button id="submit-booking" class="button button-primary" type="submit">Invia prenotazione <span aria-hidden="true">→</span></button>
+        <p class="form-footnote">Le prenotazioni che si sovrappongono per la stessa stanza non sono consentite.</p>
+      </form>
+    </section>
+
+    <section id="manager-panel" class="manager-section hidden">
+      <div class="section-heading">
+        <div><p class="eyebrow">GESTIONE RISERVATA</p><h2>Pannello manager</h2></div>
+        <span class="manager-badge">● Accesso attivo</span>
+      </div>
+      <div class="manager-directory">
+        <form id="group-form" class="group-form">
+          <label class="field">Aggiungi un gruppo parrocchiale
+            <span class="group-input-row">
+              <input name="name" type="text" required maxlength="120" placeholder="Es. Gruppo giovani">
+              <button class="button button-primary" type="submit">Aggiungi gruppo</button>
+            </span>
+          </label>
+          <p id="group-error" class="form-error" role="alert"></p>
+          <div id="manager-groups" class="group-chips"></div>
+        </form>
+        <form id="user-form" class="group-form">
+          <label class="field">Aggiungi un utente
+            <span class="group-input-row">
+              <input name="name" type="text" required maxlength="100" placeholder="Nome e cognome">
+              <button class="button button-primary" type="submit">Aggiungi utente</button>
+            </span>
+          </label>
+          <p id="user-error" class="form-error" role="alert"></p>
+          <div id="manager-users" class="group-chips"></div>
+        </form>
+        <form id="contact-form" class="group-form">
+          <label class="field">Aggiungi un referente
+            <span class="group-input-row">
+              <input name="name" type="text" required maxlength="100" placeholder="Nome e cognome">
+              <button class="button button-primary" type="submit">Aggiungi referente</button>
+            </span>
+          </label>
+          <p id="contact-error" class="form-error" role="alert"></p>
+          <div id="manager-contacts" class="group-chips"></div>
+        </form>
+      </div>
+      <div class="section-heading manager-bookings-heading">
+        <div><p class="eyebrow">PRENOTAZIONI</p><h2>Gestisci le prenotazioni</h2></div>
+      </div>
+      <div class="table-wrap">
+        <table class="manager-table">
+          <thead><tr><th>Stanza</th><th>Periodo</th><th>Orario</th><th>Gruppo</th><th>Descrizione evento</th><th>Utenza</th><th>Referente</th><th>Azioni</th></tr></thead>
+          <tbody id="manager-bookings"><tr><td class="table-empty" colspan="8">Caricamento…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer><span>Prenotazioni stanze</span><span>Cuore Immacolato di Maria - oratorio San Filippo Neri</span></footer>
+
+  <dialog id="confirmation-dialog">
+    <div class="confirmation-panel">
+      <span class="confirmation-icon" aria-hidden="true">✓</span>
+      <p class="eyebrow">PRENOTAZIONE CONFERMATA</p>
+      <h2>Grazie!</h2>
+      <p id="confirmation-details"></p>
+      <div class="confirmation-code"><span>Codice prenotazione</span><strong id="confirmation-code"></strong></div>
+      <button id="confirmation-close" class="button button-primary" type="button">Fatto</button>
+    </div>
+  </dialog>
+  <dialog id="login-dialog">
+    <form id="login-form" class="dialog-panel">
+      <button class="dialog-close" type="button" data-close-dialog="login-dialog" aria-label="Chiudi">×</button>
+      <span class="brand-mark">M</span>
+      <p class="eyebrow">GESTIONE RISERVATA</p>
+      <h2>Accesso manager</h2>
+      <p>Inserisci la password configurata all'avvio del server.</p>
+      <label class="field">Password
+        <input name="password" type="password" required autocomplete="current-password">
+      </label>
+      <p id="login-error" class="form-error" role="alert"></p>
+      <button class="button button-primary" type="submit">Accedi</button>
+    </form>
+  </dialog>
+  <dialog id="edit-dialog">
+    <form id="edit-form" class="dialog-panel">
+      <button class="dialog-close" type="button" data-close-dialog="edit-dialog" aria-label="Chiudi">×</button>
+      <p class="eyebrow">MODIFICA PUBBLICA</p>
+      <h2>Modifica prenotazione</h2>
+      <input name="bookingId" type="hidden">
+      <div class="form-grid manager-edit-fields">
+        <label class="field">Stanza *<select name="roomId" required></select></label>
+        <label class="field">Gruppo *<select name="groupName" required></select></label>
+        <label class="field event-description-field">Descrizione evento (facoltativa)<textarea name="eventDescription" maxlength="500" rows="2"></textarea></label>
+        <label class="field">Data da *<input name="startDate" type="date" required></label>
+        <label class="field">Data a *<input name="endDate" type="date" required></label>
+        <label class="field">Inizio *<input name="startTime" type="time" step="60" required></label>
+        <label class="field">Fine *<input name="endTime" type="time" step="60" required></label>
+        <label class="field">Utenza *<select name="userName" required></select></label>
+        <label class="field">Referente *<select name="contactPerson" required></select></label>
+      </div>
+      <p id="edit-error" class="form-error" role="alert"></p>
+      <button id="save-edit" class="button button-primary" type="submit">Salva modifiche</button>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
