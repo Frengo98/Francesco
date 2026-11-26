@@ -14,9 +14,9 @@ python server.py
 
 Quando richiesto, inserisci la password manager (non viene mostrata mentre la digiti). In alternativa puoi impostare `ROOMS_MANAGER_PASSWORD` prima dell'avvio. Apri <http://localhost:8766> e usa il pulsante **Area manager** per accedere. Mantieni aperta la finestra del Prompt dei comandi mentre usi l'app.
 
-Prenotazioni, gruppi, utenti e referenti sono conservati in `data\prenotazioni.json`. Ogni prenotazione viene inoltre esportata in `data\prenotazioni.xlsx`, aggiornato automaticamente a ogni modifica. I gruppi, gli utenti e i referenti da selezionare si aggiungono dall'area manager.
+Prenotazioni, gruppi, utenti e referenti sono conservati in `data\prenotazioni.json`. Ogni prenotazione viene inoltre esportata in `data\prenotazioni.xlsx`, aggiornato automaticamente a ogni modifica. Nell'area manager si possono aggiungere e rimuovere i gruppi, gli utenti e i referenti disponibili per le nuove prenotazioni.
 
-Nota: il calendario è pubblico e rende visibili i nomi di utenza e dei referenti insieme agli altri dati delle prenotazioni. Anche le correzioni sono pubbliche; l'annullamento resta riservato al manager.
+Nota: il calendario è pubblico e rende visibili i nomi di utenza e dei referenti insieme agli altri dati delle prenotazioni. Anche le correzioni sono pubbliche; l'annullamento resta riservato al manager. Rimuovere un elemento lo toglie dalle nuove prenotazioni senza modificare i dati delle prenotazioni già registrate.
 
 ## Pubblicazione su PythonAnywhere
 

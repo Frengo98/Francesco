@@ -82,15 +82,33 @@ function roomOptions(selectedId = "") {
 }
 
 function groupOptions(selectedName = "") {
-  return '<option value="">Seleziona il gruppo parrocchiale</option>' + state.groups.map((group) =>
+  const groups = selectedName && !state.groups.includes(selectedName)
+    ? [selectedName, ...state.groups]
+    : state.groups;
+  return '<option value="">Seleziona il gruppo parrocchiale</option>' + groups.map((group) =>
     `<option value="${escapeHtml(group)}"${group === selectedName ? " selected" : ""}>${escapeHtml(group)}</option>`,
   ).join("");
 }
 
 function directoryOptions(values, placeholder, selectedValue = "") {
-  return `<option value="">${escapeHtml(placeholder)}</option>` + values.map((value) =>
+  const options = selectedValue && !values.includes(selectedValue)
+    ? [selectedValue, ...values]
+    : values;
+  return `<option value="">${escapeHtml(placeholder)}</option>` + options.map((value) =>
     `<option value="${escapeHtml(value)}"${value === selectedValue ? " selected" : ""}>${escapeHtml(value)}</option>`,
   ).join("");
+}
+
+function directoryChips(values, collection, emptyMessage) {
+  if (!values.length) return `<p class="empty-note">${emptyMessage}</p>`;
+  const labels = { groups: "gruppo", users: "utente", contacts: "referente" };
+  return values.map((value) => `
+    <span class="group-chip">
+      <span>${escapeHtml(value)}</span>
+      <button class="directory-remove" type="button" data-directory-remove="${collection}"
+        data-directory-name="${escapeHtml(value)}" aria-label="Rimuovi ${labels[collection]} ${escapeHtml(value)}">×</button>
+    </span>
+  `).join("");
 }
 
 function renderDirectory() {
@@ -104,15 +122,15 @@ function renderDirectory() {
     directoryOptions(state.contacts, "Seleziona il referente");
   $("#edit-form").elements.contactPerson.innerHTML =
     directoryOptions(state.contacts, "Seleziona il referente");
-  $("#manager-groups").innerHTML = state.groups.length
-    ? state.groups.map((group) => `<span class="group-chip">${escapeHtml(group)}</span>`).join("")
-    : '<p class="empty-note">Non ci sono ancora gruppi: aggiungili qui sopra per renderli selezionabili.</p>';
-  $("#manager-users").innerHTML = state.users.length
-    ? state.users.map((user) => `<span class="group-chip">${escapeHtml(user)}</span>`).join("")
-    : '<p class="empty-note">Aggiungi gli utenti che possono effettuare una prenotazione.</p>';
-  $("#manager-contacts").innerHTML = state.contacts.length
-    ? state.contacts.map((contact) => `<span class="group-chip">${escapeHtml(contact)}</span>`).join("")
-    : '<p class="empty-note">Aggiungi i referenti disponibili per le prenotazioni.</p>';
+  $("#manager-groups").innerHTML = directoryChips(
+    state.groups, "groups", "Non ci sono ancora gruppi: aggiungili qui sopra per renderli selezionabili.",
+  );
+  $("#manager-users").innerHTML = directoryChips(
+    state.users, "users", "Aggiungi gli utenti che possono effettuare una prenotazione.",
+  );
+  $("#manager-contacts").innerHTML = directoryChips(
+    state.contacts, "contacts", "Aggiungi i referenti disponibili per le prenotazioni.",
+  );
 }
 
 function renderCalendar() {
@@ -455,6 +473,30 @@ function connectDirectoryForm(formId, endpoint, errorId, successMessage) {
 connectDirectoryForm("#group-form", "/api/groups", "group-error", "Gruppo aggiunto all'elenco.");
 connectDirectoryForm("#user-form", "/api/users", "user-error", "Utente aggiunto all'elenco.");
 connectDirectoryForm("#contact-form", "/api/contacts", "contact-error", "Referente aggiunto all'elenco.");
+
+$("#manager-directory").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-directory-remove]");
+  if (!button) return;
+  const collection = button.dataset.directoryRemove;
+  const name = button.dataset.directoryName;
+  const labels = { groups: "gruppo", users: "utente", contacts: "referente" };
+  if (!window.confirm(
+    `Rimuovere ${labels[collection]} "${name}" dall'elenco? Le prenotazioni già inserite manterranno i dati registrati.`,
+  )) return;
+  try {
+    const result = await request(`/api/${collection}`, {
+      method: "DELETE",
+      body: JSON.stringify({ name }),
+    });
+    state.groups = result.groups;
+    state.users = result.users;
+    state.contacts = result.contacts;
+    renderDirectory();
+    showToast(`${labels[collection][0].toUpperCase()}${labels[collection].slice(1)} rimosso dall'elenco.`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
 
 $("#manager-bookings").addEventListener("click", async (event) => {
   const deleteButton = event.target.closest("[data-delete-id]");

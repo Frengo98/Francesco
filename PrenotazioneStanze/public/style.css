@@ -132,7 +132,9 @@ tbody tr:nth-child(even) { background: #F8FDFD; }
 .group-input-row .button { white-space: nowrap; }
 .group-input-row .button-primary { width: auto; }
 .group-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
-.group-chip { padding: 6px 10px; border: 1px solid #06949444; border-radius: 999px; color: var(--teal); background: var(--cyan-pale); font-size: 9px; font-weight: 750; }
+.group-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 5px 4px 10px; border: 1px solid #06949444; border-radius: 999px; color: var(--teal); background: var(--cyan-pale); font-size: 9px; font-weight: 750; }
+.directory-remove { display: grid; width: 20px; height: 20px; padding: 0; place-items: center; border: 0; border-radius: 50%; color: #A63F62; background: #FFF0F7; font-size: 15px; line-height: 1; cursor: pointer; }
+.directory-remove:hover, .directory-remove:focus-visible { color: var(--white); background: #A63F62; }
 .empty-note { margin: 0; color: var(--muted); font-size: 10px; }
 .manager-bookings-heading { margin: 8px 0 12px; }
 .manager-table { min-width: 1080px; }

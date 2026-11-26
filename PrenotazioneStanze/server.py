@@ -501,7 +501,6 @@ def make_handler(app):
                 return
             booking_id = unquote(path[len(prefix):])
             try:
-                booking = self.validate_booking(self.read_json(), allow_past=True)
                 with app.lock:
                     index = next(
                         (i for i, item in enumerate(app.bookings) if item["id"] == booking_id),
@@ -510,6 +509,11 @@ def make_handler(app):
                     if index is None:
                         self.send_json(404, {"error": "Prenotazione non trovata."})
                         return
+                    booking = self.validate_booking(
+                        self.read_json(),
+                        allow_past=True,
+                        existing_booking=app.bookings[index],
+                    )
                     booking["id"] = booking_id
                     booking["createdAt"] = app.bookings[index].get("createdAt")
                     self.ensure_no_overlap(booking, exclude_id=booking_id)
@@ -525,8 +529,19 @@ def make_handler(app):
                 self.send_json(500, {"error": "Non è stato possibile salvare la modifica."})
 
         def do_DELETE(self):
-            prefix = "/api/bookings/"
             path = urlsplit(self.path).path
+            collection = {
+                "/api/groups": "groups",
+                "/api/users": "users",
+                "/api/contacts": "contacts",
+            }.get(path)
+            if collection:
+                if not self.require_manager():
+                    return
+                self.remove_directory_item(collection)
+                return
+
+            prefix = "/api/bookings/"
             if not path.startswith(prefix) or not path[len(prefix):]:
                 self.send_json(404, {"error": "Risorsa non trovata."})
                 return
@@ -548,6 +563,49 @@ def make_handler(app):
                     )
                     return
             self.send_json(200, {"ok": True})
+
+        def remove_directory_item(self, collection):
+            labels = {
+                "groups": ("il gruppo", "Il gruppo", 120),
+                "users": ("l'utente", "L'utente", 100),
+                "contacts": ("il referente", "Il referente", 100),
+            }
+            prompt_label, sentence_label, maximum = labels[collection]
+            try:
+                body = self.read_json()
+                if not isinstance(body, dict):
+                    raise ValueError("La richiesta non è valida.")
+                name = self.required_text(
+                    body.get("name"), "Seleziona {} da rimuovere.".format(prompt_label), maximum
+                )
+                with app.lock:
+                    current = getattr(app, collection)
+                    candidate = [
+                        item for item in current if item.casefold() != name.casefold()
+                    ]
+                    if len(candidate) == len(current):
+                        self.send_json(
+                            404, {"error": "{} non è presente.".format(sentence_label)}
+                        )
+                        return
+                    app.save(**{collection: candidate})
+                    self.send_json(
+                        200,
+                        {
+                            "groups": list(app.groups),
+                            "users": list(app.users),
+                            "contacts": list(app.contacts),
+                        },
+                    )
+            except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as error:
+                self.send_json(400, {"error": str(error) or "La richiesta non è valida."})
+            except OSError:
+                self.send_json(
+                    500,
+                    {
+                        "error": "Non è stato possibile rimuovere {}.".format(prompt_label)
+                    },
+                )
 
         def manager_login(self):
             try:
@@ -603,7 +661,7 @@ def make_handler(app):
                     500, {"error": "Non è stato possibile salvare il {}.".format(label)}
                 )
 
-        def validate_booking(self, body, allow_past=False):
+        def validate_booking(self, body, allow_past=False, existing_booking=None):
             if not isinstance(body, dict):
                 raise ValueError("La richiesta non è valida.")
             start_date = parse_date(body.get("startDate"), allow_past=allow_past).isoformat()
@@ -633,11 +691,20 @@ def make_handler(app):
             event_description = event_description.strip()
             if len(event_description) > 500:
                 raise ValueError("La descrizione dell'evento non può superare 500 caratteri.")
-            if not any(item.casefold() == group_name.casefold() for item in app.groups):
+            if not any(item.casefold() == group_name.casefold() for item in app.groups) and not (
+                existing_booking
+                and group_name.casefold() == existing_booking["groupName"].casefold()
+            ):
                 raise ValueError("Seleziona un gruppo parrocchiale dall'elenco.")
-            if not any(item.casefold() == user_name.casefold() for item in app.users):
+            if not any(item.casefold() == user_name.casefold() for item in app.users) and not (
+                existing_booking
+                and user_name.casefold() == existing_booking["userName"].casefold()
+            ):
                 raise ValueError("Seleziona un utente dall'elenco.")
-            if not any(item.casefold() == contact_person.casefold() for item in app.contacts):
+            if not any(item.casefold() == contact_person.casefold() for item in app.contacts) and not (
+                existing_booking
+                and contact_person.casefold() == existing_booking["contactPerson"].casefold()
+            ):
                 raise ValueError("Seleziona un referente dall'elenco.")
             return {
                 "id": secrets.token_hex(8),
