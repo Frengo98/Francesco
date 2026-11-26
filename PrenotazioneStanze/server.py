@@ -1,10 +1,13 @@
+import argparse
 import copy
 import getpass
+import io
 import json
 import os
 import re
 import secrets
 import threading
+import traceback
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date, datetime, timedelta
@@ -40,7 +43,7 @@ class BookingConflict(ValueError):
 
 class BookingApp:
     def __init__(self, manager_password, data_directory=DATA_DIRECTORY):
-        self.data_directory = Path(data_directory)
+        self.data_directory = Path(data_directory).resolve()
         self.data_directory.mkdir(parents=True, exist_ok=True)
         self.data_path = self.data_directory / "prenotazioni.json"
         self.excel_path = self.data_directory / "prenotazioni.xlsx"
@@ -720,14 +723,24 @@ def make_handler(app):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Server locale delle prenotazioni.")
+    parser.add_argument("--listen-url", default="http://localhost:8766/")
+    parser.add_argument("--data-directory", default=str(DATA_DIRECTORY))
+    args = parser.parse_args()
+
     manager_password = os.environ.get("ROOMS_MANAGER_PASSWORD")
-    if not manager_password:
+    if not manager_password or not manager_password.strip():
         manager_password = getpass.getpass("Imposta la password manager per questa sessione: ")
-    if not manager_password:
-        raise SystemExit("La password manager non può essere vuota.")
-    app = BookingApp(manager_password)
-    server = ThreadingHTTPServer(("127.0.0.1", 8766), make_handler(app))
-    print("Prenotazione stanze disponibile su http://localhost:8766")
+    if not manager_password or not manager_password.strip():
+        parser.error("La password manager non può essere vuota.")
+
+    parsed_url = urlsplit(args.listen_url)
+    if parsed_url.scheme != "http" or not parsed_url.hostname or not parsed_url.port:
+        parser.error("--listen-url deve essere un URL HTTP con host e porta, ad esempio http://localhost:8766/")
+    host = "" if parsed_url.hostname in ("+", "*") else parsed_url.hostname
+    app = BookingApp(manager_password, args.data_directory)
+    server = ThreadingHTTPServer((host, parsed_url.port), make_handler(app))
+    print("Prenotazione stanze disponibile su {}".format(args.listen_url))
     print("File Excel: {}".format(app.excel_path))
     try:
         server.serve_forever()
@@ -735,6 +748,119 @@ def main():
         print("\nServer arrestato.")
     finally:
         server.server_close()
+
+
+def dispatch_request(app, method, raw_path, headers, body_bytes):
+    response = {}
+    handler_class = make_handler(app)
+    handler = object.__new__(handler_class)
+    handler.command = method.upper()
+    handler.path = raw_path
+    handler.headers = headers
+    handler.rfile = io.BytesIO(body_bytes)
+
+    def send_json(status, payload):
+        response.update(
+            status=status,
+            headers=[
+                ("Content-Type", "application/json; charset=utf-8"),
+                ("Cache-Control", "no-store"),
+            ],
+            body=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        )
+
+    def send_static(filename):
+        file_path = (PUBLIC / filename).resolve()
+        if PUBLIC.resolve() not in file_path.parents or not file_path.is_file():
+            send_json(404, {"error": "Risorsa non trovata."})
+            return
+        content_types = {
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "text/javascript; charset=utf-8",
+            ".png": "image/png",
+        }
+        response.update(
+            status=200,
+            headers=[(
+                "Content-Type",
+                content_types.get(file_path.suffix, "application/octet-stream"),
+            )],
+            body=file_path.read_bytes(),
+        )
+
+    handler.send_json = send_json
+    handler.send_static = send_static
+    if handler.command == "GET":
+        handler.do_GET()
+    elif handler.command == "POST":
+        handler.do_POST()
+    elif handler.command == "PUT":
+        handler.do_PUT()
+    elif handler.command == "DELETE":
+        handler.do_DELETE()
+    else:
+        send_json(405, {"error": "Metodo non consentito."})
+
+    if not response:
+        send_json(500, {"error": "Errore durante l'elaborazione della richiesta."})
+    return response["status"], response["headers"], response["body"]
+
+
+def create_wsgi_app(data_directory, manager_password):
+    if not isinstance(manager_password, str) or not manager_password.strip():
+        raise ValueError("La password manager non può essere vuota.")
+    app = BookingApp(manager_password, data_directory)
+
+    def application(environ, start_response):
+        method = environ.get("REQUEST_METHOD", "GET").upper()
+        path_info = environ.get("PATH_INFO", "/")
+        query_string = environ.get("QUERY_STRING", "")
+        raw_path = "{}?{}".format(path_info, query_string) if query_string else path_info
+        try:
+            content_length = int(environ.get("CONTENT_LENGTH") or "0")
+        except ValueError:
+            content_length = 0
+
+        headers = {}
+        for key, value in environ.items():
+            if key.startswith("HTTP_"):
+                name = key[5:].replace("_", "-").title()
+                headers[name] = value
+        headers["Content-Length"] = str(content_length)
+
+        body_bytes = b""
+        if 0 < content_length <= 16_384:
+            body_bytes = environ["wsgi.input"].read(content_length)
+
+        try:
+            status, response_headers, body = dispatch_request(
+                app, method, raw_path, headers, body_bytes
+            )
+        except Exception as error:
+            traceback.print_exception(type(error), error, error.__traceback__)
+            status = 500
+            response_headers = [("Content-Type", "application/json; charset=utf-8")]
+            body = json.dumps(
+                {"error": "Errore durante l'elaborazione della richiesta."},
+                ensure_ascii=False,
+            ).encode("utf-8")
+
+        status_text = {
+            200: "200 OK",
+            201: "201 Created",
+            400: "400 Bad Request",
+            401: "401 Unauthorized",
+            404: "404 Not Found",
+            405: "405 Method Not Allowed",
+            409: "409 Conflict",
+            500: "500 Internal Server Error",
+        }.get(status, "{} Status".format(status))
+        response_headers = list(response_headers) + [("Content-Length", str(len(body)))]
+        start_response(status_text, response_headers)
+        return [body]
+
+    return application
 
 
 if __name__ == "__main__":

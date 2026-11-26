@@ -18,6 +18,33 @@ Prenotazioni, gruppi, utenti e referenti sono conservati in `data\prenotazioni.j
 
 Nota: il calendario è pubblico e rende visibili i nomi di utenza e dei referenti insieme agli altri dati delle prenotazioni. Anche le correzioni sono pubbliche; l'annullamento resta riservato al manager.
 
+## Pubblicazione su PythonAnywhere
+
+Il server espone una callable WSGI tramite `create_wsgi_app`, che serve le pagine e le API senza avviare `ThreadingHTTPServer`. Per pubblicare l'app:
+
+1. Carica l'intera cartella `PrenotazioneStanze` su PythonAnywhere, ad esempio in `/home/<username>/PrenotazioneStanze`. Includi la cartella `public`; per importare prenotazioni esistenti, carica anche `data\prenotazioni.json`.
+2. Crea una Web app Python e modifica il file WSGI indicato da PythonAnywhere con un adattamento di questo esempio:
+
+```python
+import os
+import sys
+
+project_home = "/home/<username>/PrenotazioneStanze"
+if project_home not in sys.path:
+    sys.path.insert(0, project_home)
+
+from server import create_wsgi_app
+
+application = create_wsgi_app(
+    data_directory=os.path.join(project_home, "data"),
+    manager_password=os.environ["ROOMS_MANAGER_PASSWORD"],
+)
+```
+
+Imposta `ROOMS_MANAGER_PASSWORD` nella configurazione WSGI di PythonAnywhere e non inserirla nel repository. L'account deve poter scrivere nella cartella `data`: qui vengono salvati `prenotazioni.json` e `prenotazioni.xlsx`. L'Excel si trova sul filesystem di PythonAnywhere, non sul disco del computer che apre il sito. Le risorse statiche sono servite dalla callable WSGI, quindi non servono mappature statiche aggiuntive.
+
+Per questa versione usa un solo processo WSGI: i token manager e il blocco di sincronizzazione sono in memoria e non sono condivisi tra processi. Non sono necessarie dipendenze Python esterne.
+
 ## Personalizzazione
 
 In `server.py` puoi modificare l'elenco:
