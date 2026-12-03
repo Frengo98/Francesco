@@ -160,6 +160,22 @@ class BookingApp:
         self.users = candidate_users
         self.contacts = candidate_contacts
 
+    def latest_booking_created_at(self):
+        latest_value = None
+        latest_timestamp = None
+        for booking in self.bookings:
+            value = booking.get("createdAt")
+            if not isinstance(value, str):
+                continue
+            try:
+                timestamp = datetime.fromisoformat(value).timestamp()
+            except (OverflowError, OSError, ValueError):
+                continue
+            if latest_timestamp is None or timestamp > latest_timestamp:
+                latest_timestamp = timestamp
+                latest_value = value
+        return latest_value
+
     @staticmethod
     def write_excel(path, bookings):
         namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -436,10 +452,17 @@ def make_handler(app):
                     for item in app.bookings
                     if item["endDate"] >= today
                 ]
+                last_updated = app.latest_booking_created_at()
             bookings.sort(
                 key=lambda item: (item["startDate"], item["startTime"], item["roomName"])
             )
-            self.send_json(200, {"bookings": bookings})
+            self.send_json(
+                200,
+                {
+                    "bookings": bookings,
+                    "lastUpdated": last_updated,
+                },
+            )
 
         def do_POST(self):
             path = urlsplit(self.path).path

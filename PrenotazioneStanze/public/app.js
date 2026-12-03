@@ -6,6 +6,7 @@ const state = {
   contacts: [],
   calendar: [],
   calendarError: "",
+  calendarSort: { key: "startDate", direction: "asc" },
   bookings: [],
   availabilityMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   managerToken: sessionStorage.getItem("managerToken") || "",
@@ -58,6 +59,13 @@ function formatCreatedAt(value) {
   return new Intl.DateTimeFormat("it-IT", {
     day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
   }).format(createdAt);
+}
+
+function renderLastBookingUpdated(value) {
+  const updatedAt = value ? new Date(value) : null;
+  $("#last-booking-updated").textContent = updatedAt && !Number.isNaN(updatedAt.getTime())
+    ? new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeStyle: "short" }).format(updatedAt)
+    : "Nessuna prenotazione";
 }
 
 function formatOccupiedTime(booking, date) {
@@ -183,6 +191,45 @@ function renderCalendar() {
     const matchesDate = !selectedDate
       || (booking.startDate <= selectedDate && booking.endDate >= selectedDate);
     return matchesRoom && matchesDate;
+  });
+  const sortValue = (booking) => {
+    if (state.calendarSort.key === "time") {
+      return `${booking.startTime || ""}-${booking.endTime || ""}`;
+    }
+    if (state.calendarSort.key === "createdAt") {
+      const timestamp = Date.parse(booking.createdAt || "");
+      return Number.isNaN(timestamp) ? null : timestamp;
+    }
+    return booking[state.calendarSort.key] || "";
+  };
+  bookings.sort((first, second) => {
+    const firstValue = sortValue(first);
+    const secondValue = sortValue(second);
+    let comparison = 0;
+    if (firstValue === null || secondValue === null) {
+      if (firstValue !== secondValue) return firstValue === null ? 1 : -1;
+    } else if (typeof firstValue === "number" && typeof secondValue === "number") {
+      comparison = firstValue - secondValue;
+    } else {
+      comparison = String(firstValue).localeCompare(String(secondValue), "it", {
+        sensitivity: "base",
+      });
+    }
+    if (comparison) return comparison * (state.calendarSort.direction === "asc" ? 1 : -1);
+    return first.startDate.localeCompare(second.startDate)
+      || first.startTime.localeCompare(second.startTime)
+      || first.roomName.localeCompare(second.roomName, "it")
+      || first.id.localeCompare(second.id);
+  });
+  $("#calendar thead").querySelectorAll("th[data-sort]").forEach((heading) => {
+    const active = heading.dataset.sort === state.calendarSort.key;
+    heading.setAttribute(
+      "aria-sort",
+      active ? (state.calendarSort.direction === "asc" ? "ascending" : "descending") : "none",
+    );
+    heading.querySelector(".sort-indicator").textContent = active
+      ? (state.calendarSort.direction === "asc" ? " ↑" : " ↓")
+      : " ↕";
   });
   if (!bookings.length) {
     const message = state.calendar.length
@@ -325,10 +372,12 @@ async function loadCalendar() {
     const result = await request("/api/calendar");
     state.calendar = result.bookings;
     state.calendarError = "";
+    renderLastBookingUpdated(result.lastUpdated);
     renderCalendar();
   } catch (error) {
     state.calendar = [];
     state.calendarError = error.message;
+    $("#last-booking-updated").textContent = "Non disponibile";
     $("#calendar-bookings").innerHTML =
       `<tr><td class="table-empty" colspan="10">${escapeHtml(error.message)}</td></tr>`;
     renderAvailabilityCalendar();
@@ -438,6 +487,19 @@ $("#edit-form").elements.startDate.addEventListener("change", () =>
 );
 $("#calendar-room-filter").addEventListener("input", renderCalendar);
 $("#calendar-date-filter").addEventListener("change", renderCalendar);
+$("#calendar thead").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-sort]");
+  if (!button) return;
+  if (state.calendarSort.key === button.dataset.sort) {
+    state.calendarSort.direction = state.calendarSort.direction === "asc" ? "desc" : "asc";
+  } else {
+    state.calendarSort = {
+      key: button.dataset.sort,
+      direction: "asc",
+    };
+  }
+  renderCalendar();
+});
 $("#manager-room-filter").addEventListener("input", renderManagerBookings);
 $("#manager-date-filter").addEventListener("change", renderManagerBookings);
 $("#availability-room").addEventListener("change", renderAvailabilityCalendar);

@@ -29,6 +29,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .intro-brand-card { min-height: 190px; display: flex; flex-direction: column; justify-content: center; padding: 24px; border: 1px solid #91C5C9; border-radius: 15px; background: var(--cyan-pale); }
 .intro-brand-title { margin: 0; color: var(--navy); font-size: clamp(24px, 3vw, 34px); font-weight: 850; letter-spacing: -.7px; line-height: 1.15; }
 .intro-brand-subtitle { margin: 9px 0 0; color: var(--teal); font-size: clamp(13px, 1.5vw, 17px); font-weight: 750; line-height: 1.4; }
+.intro-update-card { display: flex; align-items: center; gap: 10px; align-self: flex-start; margin-top: 17px; padding: 9px 12px; border: 1px solid #91C5C9; border-radius: 9px; background: #FFFFFFB8; }
+.intro-update-dot { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 4px #0694941A; }
+.intro-update-card div { display: grid; gap: 3px; }
+.intro-update-card small { color: var(--muted); font-size: 8px; font-weight: 850; letter-spacing: 1px; }
+.intro-update-card strong { color: var(--navy); font-size: 11px; font-weight: 800; }
 .eyebrow { margin: 0 0 11px; color: var(--teal); font-size: 12px; font-weight: 850; letter-spacing: 1.6px; }
 .welcome-card { position: relative; min-height: 190px; display: flex; flex-direction: column; justify-content: center; padding: 23px 25px; overflow: hidden; border-radius: 15px; color: var(--navy); background: var(--cyan); }
 .welcome-card::after { position: absolute; right: -48px; bottom: -123px; width: 235px; height: 235px; border: 1px solid #14373E30; border-radius: 50%; content: ""; pointer-events: none; box-shadow: 0 0 0 22px #FFFFFF30, 0 0 0 45px #14373E12; }
@@ -78,6 +83,9 @@ table { width: 100%; border-collapse: collapse; text-align: left; }
 .calendar-table { min-width: 1280px; }
 thead { color: var(--navy); background: var(--cyan); }
 th { padding: 11px 13px; font-size: 9px; font-weight: 850; letter-spacing: .45px; text-transform: uppercase; }
+.sort-button { display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; letter-spacing: inherit; text-align: left; text-transform: inherit; white-space: nowrap; cursor: pointer; }
+.sort-button:hover, .sort-button:focus-visible { color: var(--teal); }
+.sort-indicator { color: var(--teal); }
 td { padding: 12px 13px; border-top: 1px solid var(--line); color: var(--ink); font-size: 10px; }
 tbody tr:nth-child(even) { background: #F8FDFD; }
 .room-name { color: var(--teal); font-weight: 800; }

@@ -21,6 +21,10 @@
       <div class="intro-brand-card">
         <h1 class="intro-brand-title">Prenotazioni stanze</h1>
         <p class="intro-brand-subtitle">Cuore Immacolato di Maria - oratorio San Filippo Neri</p>
+        <div class="intro-update-card" aria-live="polite">
+          <span class="intro-update-dot" aria-hidden="true"></span>
+          <div><small>ULTIMO AGGIORNAMENTO</small><strong id="last-booking-updated">Caricamento…</strong></div>
+        </div>
       </div>
       <aside class="welcome-card">
         <p class="eyebrow">COME INSERIRE E CONSULTARE</p>
@@ -132,7 +136,18 @@
         </div>
         <div class="table-wrap">
           <table class="calendar-table">
-            <thead><tr><th>Stanza</th><th>Dal</th><th>Al</th><th>Orario</th><th>Inserita il</th><th>Gruppo</th><th>Descrizione evento</th><th>Utenza</th><th>Referente</th><th>Azioni</th></tr></thead>
+            <thead><tr>
+              <th scope="col" data-sort="roomName" aria-sort="none"><button class="sort-button" type="button" data-sort="roomName">Stanza<span class="sort-indicator" aria-hidden="true"></span></button></th>
+              <th scope="col" data-sort="startDate" aria-sort="ascending"><button class="sort-button" type="button" data-sort="startDate">Dal<span class="sort-indicator" aria-hidden="true"> ↑</span></button></th>
+              <th scope="col" data-sort="endDate" aria-sort="none"><button class="sort-button" type="button" data-sort="endDate">Al<span class="sort-indicator" aria-hidden="true"></span></button></th>
+              <th scope="col" data-sort="time" aria-sort="none"><button class="sort-button" type="button" data-sort="time">Orario<span class="sort-indicator" aria-hidden="true"></span></button></th>
+              <th scope="col" data-sort="createdAt" aria-sort="none"><button class="sort-button" type="button" data-sort="createdAt">Inserita il<span class="sort-indicator" aria-hidden="true"></span></button></th>
+              <th scope="col" data-sort="groupName" aria-sort="none"><button class="sort-button" type="button" data-sort="groupName">Gruppo<span class="sort-indicator" aria-hidden="true"></span></button></th>
+              <th scope="col" data-sort="eventDescription" aria-sort="none"><button class="sort-button" type="button" data-sort="eventDescription">Descrizione evento<span class="sort-indicator" aria-hidden="true"></span></button></th>
+              <th scope="col" data-sort="userName" aria-sort="none"><button class="sort-button" type="button" data-sort="userName">Utenza<span class="sort-indicator" aria-hidden="true"></span></button></th>
+              <th scope="col" data-sort="contactPerson" aria-sort="none"><button class="sort-button" type="button" data-sort="contactPerson">Referente<span class="sort-indicator" aria-hidden="true"></span></button></th>
+              <th>Azioni</th>
+            </tr></thead>
             <tbody id="calendar-bookings"><tr><td class="table-empty" colspan="10">Caricamento prenotazioni…</td></tr></tbody>
           </table>
         </div>
