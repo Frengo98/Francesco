@@ -24,7 +24,7 @@ button { cursor: pointer; }
 
 .topbar { height: 76px; padding: 0 max(5.5vw, 24px); border-bottom: 1px solid var(--cyan); background: var(--navy); color: var(--ink); display: flex; align-items: center; justify-content: space-between; }
 .brand { display: inline-flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
-.brand-mark { width: 38px; height: 38px; display: inline-grid; place-items: center; border-radius: 12px; background: var(--green); color: var(--navy); font-weight: 800; font-size: 19px; }
+.brand-mark { width: 38px; height: 38px; display: inline-grid; place-items: center; border-radius: 12px; background: var(--green); color: var(--navy); font-weight: 800; font-size: 19px; object-fit: cover; }
 .brand strong { display: block; font-size: 17px; letter-spacing: -.4px; }
 .brand small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
 .topbar-actions { display: flex; align-items: center; gap: 16px; }
