@@ -16,6 +16,8 @@ App locale per registrare i risultati settimanali e le statistiche individuali. 
 
 I dati vengono salvati in `app\data\partite.json` e aggiornati a ogni modifica nel file Excel `app\data\statistiche_partite.xlsx` (fogli **Statistiche**, **Partite** e **Dettaglio**). Non aprire il file Excel mentre registri dati, per evitare che Excel ne impedisca l'aggiornamento.
 
+Il sito include un manifest e le icone per poter essere aggiunto alla schermata Home. Da `http://localhost` è possibile installarlo dal menu del browser; per installarlo da un altro dispositivo tramite Internet serve un indirizzo HTTPS (ad esempio il link HTTPS del tunnel qui sotto). Su iPhone/iPad, apri il sito in Safari e scegli **Condividi → Aggiungi alla schermata Home**.
+
 ## Accesso da Internet tramite link (temporaneo)
 
 Puoi condividere l'app senza acquistare un dominio usando un [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/). Installa `cloudflared`, poi apri due finestre del Prompt dei comandi nella cartella 

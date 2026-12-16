@@ -344,6 +344,8 @@ def make_handler(app):
                 ".html": "text/html; charset=utf-8",
                 ".css": "text/css; charset=utf-8",
                 ".js": "text/javascript; charset=utf-8",
+                ".webmanifest": "application/manifest+json; charset=utf-8",
+                ".png": "image/png",
             }
             body = file_path.read_bytes()
             self.send_response(200)
@@ -362,7 +364,13 @@ def make_handler(app):
                         self.send_json(200, client_data(app.state))
                     elif path == "/":
                         self.send_static("index.html")
-                    elif path in ("/app.js", "/style.css"):
+                    elif path in (
+                        "/app.js",
+                        "/style.css",
+                        "/manifest.webmanifest",
+                        "/icon-192.png",
+                        "/icon-512.png",
+                    ):
                         self.send_static(path.lstrip("/"))
                     else:
                         self.send_json(404, {"error": "Risorsa non trovata."})
@@ -659,6 +667,8 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
             ".html": "text/html; charset=utf-8",
             ".css": "text/css; charset=utf-8",
             ".js": "text/javascript; charset=utf-8",
+            ".webmanifest": "application/manifest+json; charset=utf-8",
+            ".png": "image/png",
         }
         ctype = mime_types.get(file_path.suffix, "application/octet-stream")
         return 200, [("Content-Type", ctype)], file_path.read_bytes()
@@ -670,7 +680,13 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
                     return json_response(200, client_data(app.state))
                 if path == "/":
                     return static_response("index.html")
-                if path in ("/app.js", "/style.css"):
+                if path in (
+                    "/app.js",
+                    "/style.css",
+                    "/manifest.webmanifest",
+                    "/icon-192.png",
+                    "/icon-512.png",
+                ):
                     return static_response(path.lstrip("/"))
                 return json_response(404, {"error": "Risorsa non trovata."})
 
