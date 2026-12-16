@@ -1,6 +1,7 @@
 const state = { data: { players: [], matches: [], historicalMatchCount: 0, lastUpdated: null }, token: sessionStorage.getItem("adminToken") || "" };
 const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+const maxPlayerPhotoBytes = 2 * 1024 * 1024;
 const historicalFields = [
   ["appearances", "Presenze"], ["goals", "Gol"], ["assists", "Assist"], ["ownGoals", "Autogol"],
   ["mvp", "MVP"], ["wins", "Vittorie"], ["losses", "Sconfitte"], ["draws", "Pareggi"],
@@ -11,6 +12,52 @@ let historicalSignature = null;
 let editingMatchId = null;
 const playerSort = { key: "totalScore", direction: "desc" };
 const latestMatchSort = { key: "totalScore", direction: "desc" };
+
+function readPlayerPhoto(file) {
+  if (file.size > maxPlayerPhotoBytes) {
+    return Promise.reject(new Error("La foto non può superare 2 MB."));
+  }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    return Promise.reject(new Error("Scegli una foto JPG, PNG o WebP."));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        reject(new Error("Impossibile leggere il file della foto."));
+        return;
+      }
+      const image = new Image();
+      image.onload = () => {
+        const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
+        const width = Math.max(1, Math.round(image.naturalWidth * scale));
+        const height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        if (!context) {
+          reject(new Error("Impossibile convertire la foto."));
+          return;
+        }
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, width, height);
+        context.drawImage(image, 0, 0, width, height);
+        const jpegData = canvas.toDataURL("image/jpeg", 0.86);
+        if (!jpegData.startsWith("data:image/jpeg;base64,")
+          || Math.ceil(jpegData.split(",")[1].length * 3 / 4) > maxPlayerPhotoBytes) {
+          reject(new Error("La foto convertita supera 2 MB."));
+          return;
+        }
+        resolve(jpegData);
+      };
+      image.onerror = () => reject(new Error("Il file selezionato non è un'immagine valida."));
+      image.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error("Impossibile leggere il file della foto."));
+    reader.readAsDataURL(file);
+  });
+}
 
 async function request(path, options = {}) {
   const headers = { ...(options.headers || {}) };
@@ -138,9 +185,12 @@ function renderPlayers() {
     const stats = player.statistics;
     const initials = `${player.firstName[0] || ""}${player.lastName[0] || ""}`.toUpperCase();
     const rankClass = player.position <= 3 ? ` rank-${player.position}` : "";
+    const avatar = player.photoUrl
+      ? `<img class="player-avatar" src="${escapeHtml(player.photoUrl)}" alt="" loading="lazy">`
+      : `<span class="player-avatar" aria-hidden="true">${escapeHtml(initials)}</span>`;
     return `<tr>
       <td><span class="rank-badge${rankClass}" aria-label="Posizione ${player.position}">${player.position}°</span></td>
-      <td><button class="player-link" type="button" data-player-id="${escapeHtml(player.id)}"><span class="player-avatar">${escapeHtml(initials)}</span>${escapeHtml(player.firstName)} ${escapeHtml(player.lastName)}</button></td>
+      <td><button class="player-link" type="button" data-player-id="${escapeHtml(player.id)}">${avatar}${escapeHtml(player.firstName)} ${escapeHtml(player.lastName)}</button></td>
       <td>${stats.appearances}</td><td>${stats.goals}</td><td>${stats.assists}</td><td>${stats.ownGoals}</td><td>${stats.mvp}</td>
       <td>${stats.wins}</td><td>${stats.losses}</td><td>${stats.draws}</td><td>${stats.totalScore}</td><td>›</td>
     </tr>`;
@@ -280,7 +330,16 @@ function renderLatestMatch() {
 function showPlayerHistory(playerId) {
   const player = state.data.players.find((item) => item.id === playerId);
   if (!player) return;
-  $("#history-title").textContent = `${player.firstName} ${player.lastName}`;
+  const playerName = `${player.firstName} ${player.lastName}`;
+  $("#history-title").textContent = playerName;
+  const initials = `${player.firstName[0] || ""}${player.lastName[0] || ""}`.toUpperCase();
+  const profilePhoto = player.photoUrl
+    ? `<img class="player-profile-photo" src="${escapeHtml(player.photoUrl)}" alt="Foto di ${escapeHtml(playerName)}">`
+    : `<span class="player-profile-placeholder" aria-hidden="true">${escapeHtml(initials)}</span>`;
+  const photoControl = state.token
+    ? `<label class="player-photo-upload">Carica o cambia foto<input class="photo-file-input" type="file" accept="image/jpeg,image/png,image/webp" data-player-photo data-player-id="${escapeHtml(player.id)}"></label>`
+    : "";
+  $("#history-player-profile").innerHTML = `${profilePhoto}${photoControl}`;
   const stats = player.statistics;
   $("#history-summary").innerHTML = [
     ["Presenze", stats.appearances], ["Gol", stats.goals], ["Assist", stats.assists],
@@ -385,7 +444,9 @@ $("#player-form").addEventListener("submit", async (event) => {
   const playerForm = event.currentTarget;
   const form = new FormData(event.currentTarget);
   try {
-    state.data = await request("/api/players", { method: "POST", body: JSON.stringify({ firstName: form.get("firstName"), lastName: form.get("lastName") }) });
+    const photoFile = form.get("photo");
+    const photo = photoFile && photoFile.size ? await readPlayerPhoto(photoFile) : "";
+    state.data = await request("/api/players", { method: "POST", body: JSON.stringify({ firstName: form.get("firstName"), lastName: form.get("lastName"), photo }) });
     playerForm.reset();
     render();
     showToast("Giocatore aggiunto alla rosa.");
@@ -463,6 +524,25 @@ $("#latest-match-ranking").addEventListener("click", (event) => {
 $("#players-table").addEventListener("click", (event) => {
   const button = event.target.closest("[data-player-id]");
   if (button) showPlayerHistory(button.dataset.playerId);
+});
+$("#player-history").addEventListener("change", async (event) => {
+  const input = event.target.closest("[data-player-photo]");
+  if (!input || !input.files || !input.files[0]) return;
+  const playerId = input.dataset.playerId;
+  try {
+    const photo = await readPlayerPhoto(input.files[0]);
+    state.data = await request(`/api/players/${encodeURIComponent(playerId)}/photo`, {
+      method: "POST",
+      body: JSON.stringify({ photo }),
+    });
+    render();
+    showPlayerHistory(playerId);
+    showToast("Foto del giocatore aggiornata.");
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    input.value = "";
+  }
 });
 $("#matches-list").addEventListener("click", (event) => {
   const button = event.target.closest("[data-edit-match-id]");

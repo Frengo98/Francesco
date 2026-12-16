@@ -1,11 +1,15 @@
 import argparse
+import base64
+import binascii
 import copy
 import getpass
 import json
 import os
+import re
 import secrets
 import threading
 import traceback
+import unicodedata
 import zipfile
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +29,14 @@ EMPTY_STATE = {
 }
 STAT_FIELDS = ("appearances", "goals", "assists", "ownGoals", "mvp", "wins", "losses", "draws")
 INITIAL_HISTORICAL_MATCH_COUNT = 8
+MAX_PLAYER_PHOTO_BYTES = 2 * 1024 * 1024
+MAX_JSON_REQUEST_BYTES = 3 * 1024 * 1024
+EXCEL_SNAPSHOT_PATTERN = re.compile(
+    r"statistiche_partite_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-\d{6}(?:_\d+)?\.xlsx\Z"
+)
+PLAYER_PHOTO_FILE_PATTERN = re.compile(
+    r"(?:[a-z0-9]+(?:-[a-z0-9]+)*\.jpg|[0-9a-f]{32}\.(?:jpg|png|webp))\Z"
+)
 
 
 def new_statistics():
@@ -79,6 +91,13 @@ def client_data(state):
             "id": player["id"],
             "firstName": player["firstName"],
             "lastName": player["lastName"],
+            "photoUrl": (
+                "/api/players/{}/photo?v={}".format(
+                    player["id"], player.get("photoVersion") or player["photoFile"]
+                )
+                if player.get("photoFile")
+                else None
+            ),
             "statistics": statistics[str(player["id"])],
             "historicalStatistics": historical[str(player["id"])],
         }
@@ -261,7 +280,13 @@ class App:
         self.data_directory = Path(data_directory).resolve()
         self.data_directory.mkdir(parents=True, exist_ok=True)
         self.json_path = self.data_directory / "partite.json"
-        self.excel_path = self.data_directory / "statistiche_partite.xlsx"
+        legacy_excel_path = self.data_directory / "statistiche_partite.xlsx"
+        snapshots = sorted(
+            path
+            for path in self.data_directory.glob("statistiche_partite_*.xlsx")
+            if EXCEL_SNAPSHOT_PATTERN.fullmatch(path.name)
+        )
+        self.excel_path = snapshots[-1] if snapshots else legacy_excel_path
         self.admin_password = admin_password
         self.tokens = set()
         self.lock = threading.RLock()
@@ -286,23 +311,52 @@ class App:
         if not isinstance(self.state["historicalStats"], dict):
             raise ValueError("I totali pregressi nel file dei dati non sono validi.")
 
-    def save_state(self, candidate):
+    def next_excel_snapshot_path(self):
+        timestamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H-%M-%S-%f")
+        filename = "statistiche_partite_{}.xlsx".format(timestamp)
+        path = self.data_directory / filename
+        suffix = 1
+        while path.exists():
+            path = self.data_directory / "statistiche_partite_{}_{}.xlsx".format(timestamp, suffix)
+            suffix += 1
+        return path
+
+    def save_state(self, candidate, update_excel=True):
         candidate["lastUpdated"] = (
             datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         )
         json_temp = self.json_path.with_name(self.json_path.name + ".tmp")
-        excel_temp = self.excel_path.with_name(self.excel_path.name + ".tmp")
+        snapshot_path = self.next_excel_snapshot_path() if update_excel else None
+        excel_temp = (
+            snapshot_path.with_name(snapshot_path.name + ".tmp")
+            if snapshot_path
+            else None
+        )
+        snapshot_created = False
+        json_replaced = False
         try:
             json_temp.write_text(
                 json.dumps(candidate, ensure_ascii=False, indent=2), encoding="utf-8"
             )
-            write_workbook(excel_temp, candidate)
+            if excel_temp:
+                write_workbook(excel_temp, candidate)
+                os.rename(excel_temp, snapshot_path)
+                snapshot_created = True
             os.replace(json_temp, self.json_path)
-            os.replace(excel_temp, self.excel_path)
+            json_replaced = True
+            if snapshot_path:
+                self.excel_path = snapshot_path
         except Exception:
             for path in (json_temp, excel_temp):
+                if path is None:
+                    continue
                 try:
                     path.unlink()
+                except FileNotFoundError:
+                    pass
+            if snapshot_created and not json_replaced:
+                try:
+                    snapshot_path.unlink()
                 except FileNotFoundError:
                     pass
             raise
@@ -315,6 +369,124 @@ def parse_non_negative_integer(value):
     if number < 0:
         raise ValueError("Il valore deve essere un numero intero non negativo.")
     return number
+
+
+def decode_player_photo(value):
+    if not isinstance(value, str):
+        raise ValueError("Scegli una foto JPG, PNG o WebP.")
+    header, separator, encoded = value.partition(",")
+    if not separator or header != "data:image/jpeg;base64" or len(value) > 4 * ((MAX_PLAYER_PHOTO_BYTES + 2) // 3) + 64:
+        raise ValueError("La foto deve essere convertita in JPEG e non superare 2 MB.")
+    try:
+        photo_bytes = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("Il file della foto non è valido.") from None
+    if len(photo_bytes) > MAX_PLAYER_PHOTO_BYTES:
+        raise ValueError("La foto non può superare 2 MB.")
+    if not photo_bytes.startswith(b"\xff\xd8\xff"):
+        raise ValueError("Il contenuto del file non corrisponde al formato JPEG.")
+    return photo_bytes
+
+
+def player_photo_filename(app, player_id, first_name, last_name):
+    def slug(value):
+        normalized = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode("ascii").lower()
+        return re.sub(r"[^a-z0-9]+", "-", normalized).strip("-")
+
+    first = slug(first_name)
+    last = slug(last_name)
+    stem = "{}-{}".format(first, last) if first and last else "giocatore"
+    base = stem + ".jpg"
+    current_filename = next(
+        (
+            player.get("photoFile")
+            for player in app.state["players"]
+            if str(player["id"]) == player_id
+        ),
+        None,
+    )
+    owners = {
+        player.get("photoFile"): str(player["id"])
+        for player in app.state["players"]
+        if player.get("photoFile")
+    }
+    directory = app.data_directory / "player_photos"
+    candidates = (base, "{}-{}.jpg".format(stem, player_id[:8]), "{}-{}.jpg".format(stem, player_id))
+    for filename in candidates:
+        if owners.get(filename) not in (None, player_id):
+            continue
+        if filename != current_filename and (directory / filename).exists():
+            continue
+        return filename
+    raise ValueError("Impossibile creare un nome univoco per la foto del giocatore.")
+
+
+def store_player_photo(app, filename, photo_bytes):
+    directory = app.data_directory / "player_photos"
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / filename
+    temporary_path = directory / (filename + "." + secrets.token_hex(8) + ".tmp")
+    backup_path = None
+    try:
+        temporary_path.write_bytes(photo_bytes)
+        if path.exists():
+            backup_path = directory / (filename + "." + secrets.token_hex(8) + ".bak")
+            os.replace(path, backup_path)
+        os.replace(temporary_path, path)
+    except Exception:
+        if backup_path and backup_path.exists():
+            if path.exists():
+                path.unlink()
+            os.replace(backup_path, path)
+        if temporary_path.exists():
+            temporary_path.unlink()
+        raise
+    return backup_path
+
+
+def rollback_player_photo(app, filename, backup_path):
+    path = app.data_directory / "player_photos" / filename
+    if path.exists():
+        path.unlink()
+    if backup_path and backup_path.exists():
+        os.replace(backup_path, path)
+
+
+def player_photo_path(app, filename):
+    if not isinstance(filename, str) or not PLAYER_PHOTO_FILE_PATTERN.fullmatch(filename):
+        return None
+    path = app.data_directory / "player_photos" / filename
+    if not path.is_file():
+        return None
+    return path
+
+
+def player_photo_asset(app, player_id):
+    player = next(
+        (item for item in app.state["players"] if str(item["id"]) == player_id),
+        None,
+    )
+    if not player:
+        return None
+    filename = player.get("photoFile")
+    path = player_photo_path(app, filename)
+    if path is None:
+        return None
+    content_type = {
+        ".jpg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+    }[path.suffix]
+    return path, content_type
+
+
+def player_photo_id_from_path(path):
+    prefix = "/api/players/"
+    suffix = "/photo"
+    if not path.startswith(prefix) or not path.endswith(suffix):
+        return None
+    player_id = unquote(path[len(prefix):-len(suffix)])
+    return player_id or None
 
 
 def make_handler(app):
@@ -362,6 +534,8 @@ def make_handler(app):
                     path = urlsplit(self.path).path
                     if path == "/api/data":
                         self.send_json(200, client_data(app.state))
+                    elif player_photo_id_from_path(path) is not None:
+                        self.send_player_photo(player_photo_id_from_path(path))
                     elif path == "/":
                         self.send_static("index.html")
                     elif path in (
@@ -377,10 +551,24 @@ def make_handler(app):
             except Exception as error:
                 self.report_failure(error)
 
+        def send_player_photo(self, player_id):
+            asset = player_photo_asset(app, player_id)
+            if asset is None:
+                self.send_json(404, {"error": "Foto del giocatore non trovata."})
+                return
+            photo_path, content_type = asset
+            body = photo_path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def do_POST(self):
             try:
                 with app.lock:
                     path = urlsplit(self.path).path
+                    photo_player_id = player_photo_id_from_path(path)
                     if path == "/api/login":
                         body = self.read_json()
                         if not isinstance(body, dict) or body.get("password") != app.admin_password:
@@ -391,11 +579,14 @@ def make_handler(app):
                         self.send_json(200, {"token": token})
                         return
 
-                    if path not in ("/api/players", "/api/matches", "/api/historical"):
+                    if path not in ("/api/players", "/api/matches", "/api/historical") and photo_player_id is None:
                         self.send_json(404, {"error": "Risorsa non trovata."})
                         return
                     if not self.is_admin():
                         self.send_json(401, {"error": "Accesso amministratore richiesto."})
+                        return
+                    if int(self.headers.get("Content-Length", "0")) > MAX_JSON_REQUEST_BYTES:
+                        self.send_json(413, {"error": "La richiesta supera la dimensione massima consentita."})
                         return
                     body = self.read_json()
                     if not isinstance(body, dict):
@@ -403,6 +594,8 @@ def make_handler(app):
                         return
                     if path == "/api/players":
                         self.add_player(body)
+                    elif photo_player_id is not None:
+                        self.save_player_photo(photo_player_id, body)
                     elif path == "/api/historical":
                         self.save_historical_totals(body)
                     else:
@@ -493,6 +686,13 @@ def make_handler(app):
             if not first_name or not last_name:
                 self.send_json(400, {"error": "Nome e cognome sono obbligatori."})
                 return
+            photo_bytes = None
+            if body.get("photo"):
+                try:
+                    photo_bytes = decode_player_photo(body["photo"])
+                except ValueError as error:
+                    self.send_json(400, {"error": str(error)})
+                    return
             if any(
                 player["firstName"] == first_name and player["lastName"] == last_name
                 for player in app.state["players"]
@@ -500,16 +700,71 @@ def make_handler(app):
                 self.send_json(409, {"error": "Questo giocatore è già presente."})
                 return
             candidate = copy.deepcopy(app.state)
-            candidate["players"].append(
-                {
-                    "id": secrets.token_hex(16),
-                    "firstName": first_name,
-                    "lastName": last_name,
-                }
-            )
-            app.save_state(candidate)
+            player = {
+                "id": secrets.token_hex(16),
+                "firstName": first_name,
+                "lastName": last_name,
+            }
+            photo_filename = None
+            photo_backup = None
+            if photo_bytes:
+                photo_filename = player_photo_filename(app, player["id"], first_name, last_name)
+                photo_backup = store_player_photo(app, photo_filename, photo_bytes)
+                player["photoFile"] = photo_filename
+                player["photoVersion"] = secrets.token_hex(8)
+            candidate["players"].append(player)
+            try:
+                app.save_state(candidate)
+            except Exception:
+                if photo_filename:
+                    rollback_player_photo(app, photo_filename, photo_backup)
+                raise
             app.state = candidate
+            if photo_backup:
+                photo_backup.unlink()
             self.send_json(201, client_data(app.state))
+
+        def save_player_photo(self, player_id, body):
+            player = next(
+                (item for item in app.state["players"] if str(item["id"]) == player_id),
+                None,
+            )
+            if player is None:
+                self.send_json(404, {"error": "Giocatore non trovato."})
+                return
+            try:
+                photo_bytes = decode_player_photo(body.get("photo"))
+            except ValueError as error:
+                self.send_json(400, {"error": str(error)})
+                return
+
+            candidate = copy.deepcopy(app.state)
+            candidate_player = next(
+                item for item in candidate["players"] if str(item["id"]) == player_id
+            )
+            old_photo_filename = candidate_player.get("photoFile")
+            photo_filename = player_photo_filename(
+                app,
+                player_id,
+                candidate_player["firstName"],
+                candidate_player["lastName"],
+            )
+            photo_backup = store_player_photo(app, photo_filename, photo_bytes)
+            candidate_player["photoFile"] = photo_filename
+            candidate_player["photoVersion"] = secrets.token_hex(8)
+            try:
+                app.save_state(candidate, update_excel=False)
+            except Exception:
+                rollback_player_photo(app, photo_filename, photo_backup)
+                raise
+            app.state = candidate
+            if photo_backup:
+                photo_backup.unlink()
+            if old_photo_filename != photo_filename:
+                old_photo_path = player_photo_path(app, old_photo_filename)
+                if old_photo_path:
+                    old_photo_path.unlink()
+            self.send_json(200, client_data(app.state))
 
         def add_match(self, body):
             self.save_match(body)
@@ -676,6 +931,13 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
     try:
         with app.lock:
             if method == "GET":
+                photo_player_id = player_photo_id_from_path(path)
+                if photo_player_id is not None:
+                    asset = player_photo_asset(app, photo_player_id)
+                    if asset is None:
+                        return json_response(404, {"error": "Foto del giocatore non trovata."})
+                    photo_path, content_type = asset
+                    return 200, [("Content-Type", content_type)], photo_path.read_bytes()
                 if path == "/api/data":
                     return json_response(200, client_data(app.state))
                 if path == "/":
@@ -691,6 +953,7 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
                 return json_response(404, {"error": "Risorsa non trovata."})
 
             if method == "POST":
+                photo_player_id = player_photo_id_from_path(path)
                 if path == "/api/login":
                     data = json.loads(body_bytes.decode("utf-8"))
                     if not isinstance(data, dict) or data.get("password") != app.admin_password:
@@ -699,13 +962,15 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
                     app.tokens.add(token)
                     return json_response(200, {"token": token})
 
-                if path not in ("/api/players", "/api/matches", "/api/historical"):
+                if path not in ("/api/players", "/api/matches", "/api/historical") and photo_player_id is None:
                     return json_response(404, {"error": "Risorsa non trovata."})
 
                 token = norm_headers.get("x-admin-token", "")
                 if not token or token not in app.tokens:
                     return json_response(401, {"error": "Accesso amministratore richiesto."})
 
+                if len(body_bytes) > MAX_JSON_REQUEST_BYTES:
+                    return json_response(413, {"error": "La richiesta supera la dimensione massima consentita."})
                 data = json.loads(body_bytes.decode("utf-8"))
                 if not isinstance(data, dict):
                     return json_response(400, {"error": "Richiesta non valida."})
@@ -719,6 +984,8 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
 
                 if path == "/api/players":
                     handler_obj.add_player(data)
+                elif photo_player_id is not None:
+                    handler_obj.save_player_photo(photo_player_id, data)
                 elif path == "/api/historical":
                     handler_obj.save_historical_totals(data)
                 elif path == "/api/matches":
@@ -794,6 +1061,7 @@ def create_wsgi_app(data_directory, admin_password):
             404: "404 Not Found",
             405: "405 Method Not Allowed",
             409: "409 Conflict",
+            413: "413 Payload Too Large",
             500: "500 Internal Server Error",
         }.get(status, f"{status} Status")
 

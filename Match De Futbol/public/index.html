@@ -54,6 +54,7 @@
           <div class="panel-heading"><span class="panel-icon">＋</span><div><h3>Aggiungi un giocatore</h3><p>Inserisci un nuovo nome in rosa.</p></div></div>
           <label>Nome<input name="firstName" required maxlength="60" placeholder="Es. Marco"></label>
           <label>Cognome<input name="lastName" required maxlength="60" placeholder="Es. Rossi"></label>
+          <label>Foto (JPG, PNG o WebP; max 2 MB)<input class="photo-file-input" name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
           <button class="button button-primary" type="submit">Aggiungi giocatore</button>
         </form>
 
@@ -137,6 +138,7 @@
         <div><p class="eyebrow">PROFILO GIOCATORE</p><h2 id="history-title">Storico</h2></div>
         <button id="close-history" class="button button-quiet" type="button">Chiudi</button>
       </div>
+      <div id="history-player-profile" class="history-player-profile"></div>
       <div id="history-summary" class="history-summary"></div>
       <div class="table-wrap">
         <table class="history-table">
