@@ -368,6 +368,7 @@ def make_handler(app):
                 ".css": "text/css; charset=utf-8",
                 ".js": "text/javascript; charset=utf-8",
                 ".png": "image/png",
+                ".webmanifest": "application/manifest+json; charset=utf-8",
             }
             body = path.read_bytes()
             self.send_response(200)
@@ -397,6 +398,9 @@ def make_handler(app):
                 "/style.css",
                 "/images/church-logo.png",
                 "/images/screenshot.png",
+                "/manifest.webmanifest",
+                "/icon-192.png",
+                "/icon-512.png",
             ):
                 self.send_static(path.path.lstrip("/"))
             elif path.path == "/api/config":
@@ -869,6 +873,7 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
             ".css": "text/css; charset=utf-8",
             ".js": "text/javascript; charset=utf-8",
             ".png": "image/png",
+            ".webmanifest": "application/manifest+json; charset=utf-8",
         }
         response.update(
             status=200,

@@ -16,6 +16,8 @@ Quando richiesto, inserisci la password manager (non viene mostrata mentre la di
 
 Prenotazioni, gruppi, utenti e referenti sono conservati in `data\prenotazioni.json`. Ogni prenotazione viene inoltre esportata in `data\prenotazioni.xlsx`, aggiornato automaticamente a ogni modifica. Nell'area manager si possono aggiungere e rimuovere i gruppi, gli utenti e i referenti disponibili per le nuove prenotazioni.
 
+Il sito include un manifest e le icone per poter essere aggiunto alla schermata Home. In locale apri `http://localhost:8766` dal menu del browser; da un altro dispositivo o dopo la pubblicazione su PythonAnywhere serve un indirizzo HTTPS. Su iPhone/iPad, apri il sito in Safari e scegli **Condividi → Aggiungi alla schermata Home**.
+
 Nota: il calendario è pubblico e rende visibili i nomi di utenza e dei referenti insieme agli altri dati delle prenotazioni. Anche le correzioni sono pubbliche; l'annullamento resta riservato al manager. Rimuovere un elemento lo toglie dalle nuove prenotazioni senza modificare i dati delle prenotazioni già registrate.
 
 ## Pubblicazione su PythonAnywhere
