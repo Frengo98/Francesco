@@ -91,6 +91,7 @@ def client_data(state):
             "id": player["id"],
             "firstName": player["firstName"],
             "lastName": player["lastName"],
+            "role": player.get("role", ""),
             "photoUrl": (
                 "/api/players/{}/photo?v={}".format(
                     player["id"], player.get("photoVersion") or player["photoFile"]
@@ -607,6 +608,24 @@ def make_handler(app):
             try:
                 with app.lock:
                     path = urlsplit(self.path).path
+                    player_prefix = "/api/players/"
+                    if path.startswith(player_prefix) and path[len(player_prefix):]:
+                        if not self.is_admin():
+                            self.send_json(401, {"error": "Accesso amministratore richiesto."})
+                            return
+                        if int(self.headers.get("Content-Length", "0")) > MAX_JSON_REQUEST_BYTES:
+                            self.send_json(
+                                413,
+                                {"error": "La richiesta supera la dimensione massima consentita."},
+                            )
+                            return
+                        body = self.read_json()
+                        if not isinstance(body, dict):
+                            self.send_json(400, {"error": "Richiesta non valida."})
+                            return
+                        self.update_player_role(body, unquote(path[len(player_prefix):]))
+                        return
+
                     match_prefix = "/api/matches/"
                     if not path.startswith(match_prefix) or not path[len(match_prefix):]:
                         self.send_json(404, {"error": "Risorsa non trovata."})
@@ -621,6 +640,28 @@ def make_handler(app):
                     self.update_match(body, unquote(path[len(match_prefix):]))
             except Exception as error:
                 self.report_failure(error)
+
+        def update_player_role(self, body, player_id):
+            player = next(
+                (item for item in app.state["players"] if str(item["id"]) == player_id),
+                None,
+            )
+            if player is None:
+                self.send_json(404, {"error": "Giocatore non trovato."})
+                return
+            role = body.get("role")
+            if not isinstance(role, str) or len(role.strip()) > 3:
+                self.send_json(400, {"error": "Il ruolo deve essere un testo di massimo 3 caratteri."})
+                return
+
+            candidate = copy.deepcopy(app.state)
+            candidate_player = next(
+                item for item in candidate["players"] if str(item["id"]) == player_id
+            )
+            candidate_player["role"] = role.strip()
+            app.save_state(candidate, update_excel=False)
+            app.state = candidate
+            self.send_json(200, client_data(app.state))
 
         def save_historical_totals(self, body):
             try:
@@ -686,6 +727,11 @@ def make_handler(app):
             if not first_name or not last_name:
                 self.send_json(400, {"error": "Nome e cognome sono obbligatori."})
                 return
+            role = body.get("role", "")
+            if not isinstance(role, str) or len(role.strip()) > 3:
+                self.send_json(400, {"error": "Il ruolo deve essere un testo di massimo 3 caratteri."})
+                return
+            role = role.strip()
             photo_bytes = None
             if body.get("photo"):
                 try:
@@ -704,6 +750,7 @@ def make_handler(app):
                 "id": secrets.token_hex(16),
                 "firstName": first_name,
                 "lastName": last_name,
+                "role": role,
             }
             photo_filename = None
             photo_backup = None
@@ -996,6 +1043,29 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
                 )
 
             if method == "PUT":
+                player_prefix = "/api/players/"
+                if path.startswith(player_prefix) and path[len(player_prefix):]:
+                    token = norm_headers.get("x-admin-token", "")
+                    if not token or token not in app.tokens:
+                        return json_response(401, {"error": "Accesso amministratore richiesto."})
+
+                    if len(body_bytes) > MAX_JSON_REQUEST_BYTES:
+                        return json_response(413, {"error": "La richiesta supera la dimensione massima consentita."})
+                    data = json.loads(body_bytes.decode("utf-8"))
+                    if not isinstance(data, dict):
+                        return json_response(400, {"error": "Richiesta non valida."})
+
+                    captured = {}
+                    helper_cls = make_handler(app)
+                    handler_obj = object.__new__(helper_cls)
+                    handler_obj.send_json = lambda status, value: captured.update(
+                        {"resp": json_response(status, value)}
+                    )
+                    handler_obj.update_player_role(data, unquote(path[len(player_prefix):]))
+                    return captured.get(
+                        "resp", json_response(500, {"error": "Errore imprevisto."})
+                    )
+
                 match_prefix = "/api/matches/"
                 if not path.startswith(match_prefix) or not path[len(match_prefix):]:
                     return json_response(404, {"error": "Risorsa non trovata."})

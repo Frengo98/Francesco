@@ -125,10 +125,19 @@ tbody tr:first-child td { border-top: 0; }
 .table-empty { padding: 28px; color: var(--muted); text-align: center; }
 .table-hint, .muted-caption { margin: 10px 2px 0; color: var(--muted); font-size: 10px; }
 .muted-caption { margin: 0; }
-.history-player-profile { display: flex; align-items: center; gap: 16px; margin: -4px 0 16px; }
+.history-player-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: -4px 0 16px; }
+.photo-expand-button { display: block; flex: 0 0 76px; width: 76px; height: 76px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+.photo-expand-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .player-profile-photo, .player-profile-placeholder { display: grid; place-items: center; width: 76px; height: 76px; flex: 0 0 76px; overflow: hidden; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-soft); color: var(--cyan); object-fit: cover; }
+.photo-expand-button .player-profile-photo { cursor: zoom-in; }
 .player-profile-placeholder { font-size: 22px; font-weight: 800; }
 .player-photo-upload { display: grid; gap: 6px; max-width: 320px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.player-role { color: var(--muted); font-size: 11px; }
+.player-role strong { display: block; margin-top: 5px; color: var(--ink); font-size: 13px; }
+.player-role-form { display: flex; align-items: end; gap: 8px; }
+.player-role-form label { display: grid; gap: 6px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.player-role-form input { min-width: 160px; }
+.player-role-form .button { min-height: 39px; padding: 0 12px; }
 .history-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 14px; }
 .history-chip { padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--muted); font-size: 10px; }
 .history-chip strong { color: var(--cyan); }
@@ -155,6 +164,9 @@ footer span:first-child { color: var(--green); font-weight: 800; }
 
 dialog { width: min(420px, calc(100% - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--white); box-shadow: 0 20px 80px #00000080; }
 dialog::backdrop { background: #000000aa; backdrop-filter: blur(3px); }
+.photo-dialog { position: relative; width: min(900px, calc(100% - 32px)); max-width: 90vw; max-height: 90vh; padding: 24px; overflow: visible; }
+.photo-dialog img { display: block; max-width: 100%; max-height: calc(90vh - 48px); margin: 0 auto; object-fit: contain; }
+.photo-dialog .dialog-close { z-index: 1; }
 .login-panel { position: relative; padding: 32px; }
 .login-panel .brand-mark { margin-bottom: 22px; }
 .login-panel h2 { margin: 0 0 8px; color: var(--ink); font-size: 24px; }

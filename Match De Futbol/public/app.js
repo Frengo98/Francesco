@@ -10,6 +10,7 @@ let toastTimer;
 let entryPlayerSignature = null;
 let historicalSignature = null;
 let editingMatchId = null;
+let activePlayerId = null;
 const playerSort = { key: "totalScore", direction: "desc" };
 const latestMatchSort = { key: "totalScore", direction: "desc" };
 
@@ -71,6 +72,7 @@ async function request(path, options = {}) {
       sessionStorage.removeItem("adminToken");
       resetMatchForm();
       renderAccess();
+      if (activePlayerId) renderPlayerProfile(activePlayerId);
       renderMatches();
     }
     throw new Error(result.error || "Si è verificato un errore.");
@@ -178,7 +180,7 @@ function renderPlayers() {
   updateSortIndicators($("#players-ranking"), playerSort);
   const table = $("#players-table");
   if (!players.length) {
-    table.innerHTML = `<tr><td class="table-empty" colspan="12">${state.data.players.length ? "Nessun giocatore corrisponde alla ricerca." : "Nessun giocatore inserito."}</td></tr>`;
+    table.innerHTML = `<tr><td class="table-empty" colspan="13">${state.data.players.length ? "Nessun giocatore corrisponde alla ricerca." : "Nessun giocatore inserito."}</td></tr>`;
     return;
   }
   table.innerHTML = players.map((player) => {
@@ -191,6 +193,7 @@ function renderPlayers() {
     return `<tr>
       <td><span class="rank-badge${rankClass}" aria-label="Posizione ${player.position}">${player.position}°</span></td>
       <td><button class="player-link" type="button" data-player-id="${escapeHtml(player.id)}">${avatar}${escapeHtml(player.firstName)} ${escapeHtml(player.lastName)}</button></td>
+      <td>${escapeHtml(player.role || "—")}</td>
       <td>${stats.appearances}</td><td>${stats.goals}</td><td>${stats.assists}</td><td>${stats.ownGoals}</td><td>${stats.mvp}</td>
       <td>${stats.wins}</td><td>${stats.losses}</td><td>${stats.draws}</td><td>${stats.totalScore}</td><td>›</td>
     </tr>`;
@@ -328,18 +331,26 @@ function renderLatestMatch() {
 }
 
 function showPlayerHistory(playerId) {
+  activePlayerId = playerId;
+  renderPlayerProfile(playerId, true);
+}
+
+function renderPlayerProfile(playerId, scroll = false) {
   const player = state.data.players.find((item) => item.id === playerId);
   if (!player) return;
   const playerName = `${player.firstName} ${player.lastName}`;
   $("#history-title").textContent = playerName;
   const initials = `${player.firstName[0] || ""}${player.lastName[0] || ""}`.toUpperCase();
   const profilePhoto = player.photoUrl
-    ? `<img class="player-profile-photo" src="${escapeHtml(player.photoUrl)}" alt="Foto di ${escapeHtml(playerName)}">`
+    ? `<button class="photo-expand-button" type="button" data-expand-photo data-photo-url="${escapeHtml(player.photoUrl)}" data-photo-alt="Foto di ${escapeHtml(playerName)}" aria-label="Ingrandisci la foto di ${escapeHtml(playerName)}"><img class="player-profile-photo" src="${escapeHtml(player.photoUrl)}" alt=""></button>`
     : `<span class="player-profile-placeholder" aria-hidden="true">${escapeHtml(initials)}</span>`;
   const photoControl = state.token
     ? `<label class="player-photo-upload">Carica o cambia foto<input class="photo-file-input" type="file" accept="image/jpeg,image/png,image/webp" data-player-photo data-player-id="${escapeHtml(player.id)}"></label>`
     : "";
-  $("#history-player-profile").innerHTML = `${profilePhoto}${photoControl}`;
+  const roleControl = state.token
+    ? `<form class="player-role-form" data-player-role-form data-player-id="${escapeHtml(player.id)}"><label>Ruolo<input name="role" maxlength="3" value="${escapeHtml(player.role || "")}" placeholder="Rol"></label><button class="button button-primary" type="submit">Salva ruolo</button></form>`
+    : `<span class="player-role">Ruolo <strong>${escapeHtml(player.role || "Non specificato")}</strong></span>`;
+  $("#history-player-profile").innerHTML = `${profilePhoto}${photoControl}${roleControl}`;
   const stats = player.statistics;
   $("#history-summary").innerHTML = [
     ["Presenze", stats.appearances], ["Gol", stats.goals], ["Assist", stats.assists],
@@ -352,7 +363,7 @@ function showPlayerHistory(playerId) {
     return `<tr><td>${escapeHtml(formatDate(match.date))}</td><td>${match.scoreA} – ${match.scoreB}</td><td>Squadra ${escapeHtml(entry.team)}</td><td>${entry.goals}</td><td>${entry.assists}</td><td>${entry.ownGoals}</td><td>${entry.mvp ? '<span class="mvp-tag">★ MVP</span>' : "—"}</td></tr>`;
   }).join("") : `<tr><td class="table-empty" colspan="7">${state.data.historicalMatchCount ? "I totali pregressi sono aggregati e non hanno dettaglio partita per partita." : "Nessuna partita registrata."}</td></tr>`;
   $("#player-history").classList.remove("hidden");
-  $("#player-history").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (scroll) $("#player-history").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function render() {
@@ -417,6 +428,7 @@ $("#logout").addEventListener("click", () => {
   sessionStorage.removeItem("adminToken");
   resetMatchForm();
   renderAccess();
+  if (activePlayerId) renderPlayerProfile(activePlayerId);
   renderMatches();
   showToast("Sei uscito dalla modalità gestione.");
 });
@@ -432,6 +444,7 @@ $("#login-form").addEventListener("submit", async (event) => {
     loginForm.reset();
     $("#login-dialog").close();
     renderAccess();
+    if (activePlayerId) renderPlayerProfile(activePlayerId);
     renderEntryList();
     renderHistoricalEditor();
     showToast("Accesso effettuato. Puoi aggiornare i dati.");
@@ -446,7 +459,12 @@ $("#player-form").addEventListener("submit", async (event) => {
   try {
     const photoFile = form.get("photo");
     const photo = photoFile && photoFile.size ? await readPlayerPhoto(photoFile) : "";
-    state.data = await request("/api/players", { method: "POST", body: JSON.stringify({ firstName: form.get("firstName"), lastName: form.get("lastName"), photo }) });
+    state.data = await request("/api/players", { method: "POST", body: JSON.stringify({
+      firstName: form.get("firstName"),
+      lastName: form.get("lastName"),
+      role: form.get("role"),
+      photo,
+    }) });
     playerForm.reset();
     render();
     showToast("Giocatore aggiunto alla rosa.");
@@ -544,12 +562,45 @@ $("#player-history").addEventListener("change", async (event) => {
     input.value = "";
   }
 });
+$("#player-history").addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-player-role-form]");
+  if (!form) return;
+  event.preventDefault();
+  const playerId = form.dataset.playerId;
+  try {
+    state.data = await request(`/api/players/${encodeURIComponent(playerId)}`, {
+      method: "PUT",
+      body: JSON.stringify({ role: new FormData(form).get("role") }),
+    });
+    render();
+    showPlayerHistory(playerId);
+    showToast("Ruolo del giocatore aggiornato.");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+$("#player-history").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-expand-photo]");
+  if (!button) return;
+  const dialog = $("#photo-dialog");
+  const image = $("#expanded-player-photo");
+  image.src = button.dataset.photoUrl;
+  image.alt = button.dataset.photoAlt;
+  dialog.showModal();
+});
+$("#photo-dialog-close").addEventListener("click", () => $("#photo-dialog").close());
+$("#photo-dialog").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) event.currentTarget.close();
+});
 $("#matches-list").addEventListener("click", (event) => {
   const button = event.target.closest("[data-edit-match-id]");
   if (button && state.token) editMatch(button.dataset.editMatchId);
 });
 $("#player-search").addEventListener("input", renderPlayers);
-$("#close-history").addEventListener("click", () => $("#player-history").classList.add("hidden"));
+$("#close-history").addEventListener("click", () => {
+  activePlayerId = null;
+  $("#player-history").classList.add("hidden");
+});
 $("#match-form").elements.date.value = new Date().toISOString().slice(0, 10);
 
 loadData().catch((error) => {

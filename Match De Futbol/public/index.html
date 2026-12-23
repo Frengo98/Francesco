@@ -54,6 +54,7 @@
           <div class="panel-heading"><span class="panel-icon">＋</span><div><h3>Aggiungi un giocatore</h3><p>Inserisci un nuovo nome in rosa.</p></div></div>
           <label>Nome<input name="firstName" required maxlength="60" placeholder="Es. Marco"></label>
           <label>Cognome<input name="lastName" required maxlength="60" placeholder="Es. Rossi"></label>
+          <label>Ruolo<input name="role" maxlength="3" placeholder="Rol"></label>
           <label>Foto (JPG, PNG o WebP; max 2 MB)<input class="photo-file-input" name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
           <button class="button button-primary" type="submit">Aggiungi giocatore</button>
         </form>
@@ -116,6 +117,7 @@
           <thead><tr>
             <th scope="col" data-sort="position" aria-sort="none"><button class="sort-button" type="button" data-sort="position">Pos.<span class="sort-indicator"></span></button></th>
             <th scope="col" data-sort="name" aria-sort="none"><button class="sort-button" type="button" data-sort="name">Giocatore<span class="sort-indicator"></span></button></th>
+            <th scope="col">Ruolo</th>
             <th scope="col" data-sort="appearances" aria-sort="none"><button class="sort-button" type="button" data-sort="appearances">Pres.<span class="sort-indicator"></span></button></th>
             <th scope="col" data-sort="goals" aria-sort="none"><button class="sort-button" type="button" data-sort="goals">Gol<span class="sort-indicator"></span></button></th>
             <th scope="col" data-sort="assists" aria-sort="none"><button class="sort-button" type="button" data-sort="assists">Assist<span class="sort-indicator"></span></button></th>
@@ -127,7 +129,7 @@
             <th scope="col" data-sort="totalScore" aria-sort="descending"><button class="sort-button" type="button" data-sort="totalScore">Punteggio totale<span class="sort-indicator"> ↓</span></button></th>
             <th scope="col" aria-label="Storico"></th>
           </tr></thead>
-          <tbody id="players-table"><tr><td class="table-empty" colspan="12">Nessun giocatore inserito.</td></tr></tbody>
+          <tbody id="players-table"><tr><td class="table-empty" colspan="13">Nessun giocatore inserito.</td></tr></tbody>
         </table>
       </div>
       <p class="table-hint">Seleziona un giocatore per vedere il suo storico partita per partita.</p>
@@ -170,6 +172,10 @@
       <p id="login-error" class="error-message" role="alert"></p>
       <button class="button button-primary" type="submit">Accedi</button>
     </form>
+  </dialog>
+  <dialog id="photo-dialog" class="photo-dialog" aria-label="Foto del giocatore ingrandita">
+    <button id="photo-dialog-close" class="dialog-close" type="button" aria-label="Chiudi">×</button>
+    <img id="expanded-player-photo" alt="">
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/app.js" defer></script>
