@@ -12,7 +12,7 @@ App locale per registrare i risultati settimanali e le statistiche individuali. 
    ```
 
    Il server ti chiederà la password amministratore all'avvio. In alternativa, puoi impostare `FOOTBALL_ADMIN_PASSWORD` prima di avviarlo. Non inserire la password direttamente nel comando se la cronologia della console è condivisa.
-3. Apri <http://localhost:8765> nel browser. Lascia aperta la finestra del Prompt dei comandi mentre usi l'app.
+3. Apri [http://localhost:8765](http:localhost:8765) nel browser. Lascia aperta la finestra del Prompt dei comandi mentre usi l'app.
 
 I dati vengono salvati in `app\data\partite.json`, che è la fonte principale. Ogni modifica che aggiorna le statistiche (giocatori, partite o totali pregressi) genera un nuovo Excel completo, per esempio `statistiche_partite_2026-12-16_17-21-12-123456.xlsx`, con i fogli **Statistiche**, **Partite** e **Dettaglio**. Le copie precedenti e l'eventuale `statistiche_partite.xlsx` non vengono sovrascritte; la copia più recente è quella con data e ora maggiori. Le nuove copie sono generate dai dati JSON: eventuali modifiche fatte solo nell'Excel non vengono importate. Il caricamento o la sostituzione di una sola foto non genera una copia Excel, perché non cambia le statistiche.
 
@@ -22,14 +22,13 @@ Il sito include un manifest e le icone per poter essere aggiunto alla schermata 
 
 ## Accesso da Internet tramite link (temporaneo)
 
-Puoi condividere l'app senza acquistare un dominio usando un [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/). Installa `cloudflared`, poi apri due finestre del Prompt dei comandi nella cartella 
+Puoi condividere l'app senza acquistare un dominio usando un [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/). Installa `cloudflared`, poi apri due finestre del Prompt dei comandi nella cartella
 
 1. Nella prima finestra avvia l'app sul computer locale:
 
    ```cmd
    python server.py
    ```
-
 2. Nella seconda avvia il tunnel:
 
    ```cmd
