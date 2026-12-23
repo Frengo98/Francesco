@@ -117,7 +117,7 @@
           <thead><tr>
             <th scope="col" data-sort="position" aria-sort="none"><button class="sort-button" type="button" data-sort="position">Pos.<span class="sort-indicator"></span></button></th>
             <th scope="col" data-sort="name" aria-sort="none"><button class="sort-button" type="button" data-sort="name">Giocatore<span class="sort-indicator"></span></button></th>
-            <th scope="col">Ruolo</th>
+            <th scope="col" data-sort="role" aria-sort="none"><button class="sort-button" type="button" data-sort="role">Ruolo<span class="sort-indicator"></span></button></th>
             <th scope="col" data-sort="appearances" aria-sort="none"><button class="sort-button" type="button" data-sort="appearances">Pres.<span class="sort-indicator"></span></button></th>
             <th scope="col" data-sort="goals" aria-sort="none"><button class="sort-button" type="button" data-sort="goals">Gol<span class="sort-indicator"></span></button></th>
             <th scope="col" data-sort="assists" aria-sort="none"><button class="sort-button" type="button" data-sort="assists">Assist<span class="sort-indicator"></span></button></th>
@@ -173,9 +173,9 @@
       <button class="button button-primary" type="submit">Accedi</button>
     </form>
   </dialog>
-  <dialog id="photo-dialog" class="photo-dialog" aria-label="Foto del giocatore ingrandita">
-    <button id="photo-dialog-close" class="dialog-close" type="button" aria-label="Chiudi">×</button>
-    <img id="expanded-player-photo" alt="">
+  <dialog id="photo-lightbox" class="photo-lightbox" aria-label="Foto del giocatore">
+    <button id="photo-lightbox-close" class="photo-lightbox-close" type="button" aria-label="Chiudi">×</button>
+    <img id="photo-lightbox-image" class="photo-lightbox-image" alt="">
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/app.js" defer></script>

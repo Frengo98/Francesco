@@ -126,7 +126,7 @@ tbody tr:first-child td { border-top: 0; }
 .table-hint, .muted-caption { margin: 10px 2px 0; color: var(--muted); font-size: 10px; }
 .muted-caption { margin: 0; }
 .history-player-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: -4px 0 16px; }
-.photo-expand-button { display: block; flex: 0 0 76px; width: 76px; height: 76px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+.photo-expand-button { position: relative; z-index: 0; display: block; flex: 0 0 76px; width: 76px; height: 76px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
 .photo-expand-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .player-profile-photo, .player-profile-placeholder { display: grid; place-items: center; width: 76px; height: 76px; flex: 0 0 76px; overflow: hidden; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-soft); color: var(--cyan); object-fit: cover; }
 .photo-expand-button .player-profile-photo { cursor: zoom-in; }
@@ -164,9 +164,11 @@ footer span:first-child { color: var(--green); font-weight: 800; }
 
 dialog { width: min(420px, calc(100% - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--white); box-shadow: 0 20px 80px #00000080; }
 dialog::backdrop { background: #000000aa; backdrop-filter: blur(3px); }
-.photo-dialog { position: relative; width: min(900px, calc(100% - 32px)); max-width: 90vw; max-height: 90vh; padding: 24px; overflow: visible; }
-.photo-dialog img { display: block; max-width: 100%; max-height: calc(90vh - 48px); margin: 0 auto; object-fit: contain; }
-.photo-dialog .dialog-close { z-index: 1; }
+dialog.photo-lightbox[open] { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+dialog.photo-lightbox::backdrop { background: #000000d9; backdrop-filter: blur(4px); }
+.photo-lightbox-image { display: block; width: min(80vw, 80vh, 360px); width: min(80vw, 80dvh, 360px); height: min(80vw, 80vh, 360px); height: min(80vw, 80dvh, 360px); max-width: calc(100vw - 40px); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); border: 2px solid var(--cyan); border-radius: 50%; background: var(--surface-soft); object-fit: cover; box-shadow: 0 16px 60px #00000080; }
+.photo-lightbox-close { position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 1; display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 1px solid #ffffff55; border-radius: 50%; color: var(--ink); background: #102126cc; font-size: 30px; line-height: 1; }
+.photo-lightbox-close:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .login-panel { position: relative; padding: 32px; }
 .login-panel .brand-mark { margin-bottom: 22px; }
 .login-panel h2 { margin: 0 0 8px; color: var(--ink); font-size: 24px; }

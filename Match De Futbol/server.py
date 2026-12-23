@@ -181,7 +181,20 @@ def write_workbook(path, state):
     matches = state["matches"]
     statistics = player_statistics(state)
     summary_rows = [
-        ["Nome", "Cognome", "Presenze", "Gol", "Assist", "Autogol", "MVP", "Vittorie", "Sconfitte", "Pareggi", "Punteggio totale"]
+        [
+            "Nome",
+            "Cognome",
+            "Ruolo",
+            "Presenze",
+            "Gol",
+            "Assist",
+            "Autogol",
+            "MVP",
+            "Vittorie",
+            "Sconfitte",
+            "Pareggi",
+            "Punteggio totale",
+        ]
     ]
     for player in players:
         stats = statistics[str(player["id"])]
@@ -189,6 +202,7 @@ def write_workbook(path, state):
             [
                 player["firstName"],
                 player["lastName"],
+                player.get("role", ""),
                 stats["appearances"],
                 stats["goals"],
                 stats["assists"],
@@ -659,7 +673,7 @@ def make_handler(app):
                 item for item in candidate["players"] if str(item["id"]) == player_id
             )
             candidate_player["role"] = role.strip()
-            app.save_state(candidate, update_excel=False)
+            app.save_state(candidate)
             app.state = candidate
             self.send_json(200, client_data(app.state))
 

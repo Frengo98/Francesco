@@ -11,6 +11,9 @@ let entryPlayerSignature = null;
 let historicalSignature = null;
 let editingMatchId = null;
 let activePlayerId = null;
+let photoLightboxSourceRect = null;
+let photoLightboxAnimations = [];
+let photoLightboxClosing = false;
 const playerSort = { key: "totalScore", direction: "desc" };
 const latestMatchSort = { key: "totalScore", direction: "desc" };
 
@@ -116,8 +119,10 @@ function sortRankingItems(items, sort) {
     const secondName = nameOf(second);
     const comparison = sort.key === "name"
       ? firstName.localeCompare(secondName, "it")
-      : Number((sort.key === "position" ? first.position : first.statistics[sort.key]) || 0)
-        - Number((sort.key === "position" ? second.position : second.statistics[sort.key]) || 0);
+      : sort.key === "role"
+        ? String(first.role || "").localeCompare(String(second.role || ""), "it", { sensitivity: "base" })
+        : Number((sort.key === "position" ? first.position : first.statistics[sort.key]) || 0)
+          - Number((sort.key === "position" ? second.position : second.statistics[sort.key]) || 0);
     const direction = sort.direction === "asc" ? 1 : -1;
     return comparison * direction || firstName.localeCompare(secondName, "it");
   });
@@ -139,7 +144,7 @@ function toggleSort(sort, key) {
     sort.direction = sort.direction === "asc" ? "desc" : "asc";
   } else {
     sort.key = key;
-    sort.direction = key === "name" ? "asc" : "desc";
+    sort.direction = key === "name" || key === "role" ? "asc" : "desc";
   }
 }
 
@@ -330,6 +335,63 @@ function renderLatestMatch() {
   }).join("");
 }
 
+function animatePhotoLightbox(opening, image, lightbox, transform) {
+  photoLightboxAnimations.forEach((animation) => animation.cancel());
+  const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
+  const animations = [
+    image.animate(
+      opening
+        ? [{ transform, opacity: 0.75 }, { transform: "translate(0, 0) scale(1)", opacity: 1 }]
+        : [{ transform: "translate(0, 0) scale(1)", opacity: 1 }, { transform, opacity: 0.75 }],
+      { duration, easing: "cubic-bezier(0.2, 0.75, 0.3, 1)" },
+    ),
+    lightbox.animate(
+      opening ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
+      { duration, easing: "ease-out" },
+    ),
+  ];
+  photoLightboxAnimations = animations;
+  Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    if (photoLightboxAnimations !== animations) return;
+    animations.forEach((animation) => animation.cancel());
+    photoLightboxAnimations = [];
+    if (!opening && lightbox.open) lightbox.close();
+  });
+}
+
+function openPhotoLightbox(button) {
+  const lightbox = $("#photo-lightbox");
+  const image = $("#photo-lightbox-image");
+  photoLightboxClosing = false;
+  const source = button.querySelector("img");
+  const sourceRect = source.getBoundingClientRect();
+  photoLightboxSourceRect = {
+    x: sourceRect.left + sourceRect.width / 2,
+    y: sourceRect.top + sourceRect.height / 2,
+    width: sourceRect.width,
+  };
+  image.src = source.currentSrc || source.src;
+  image.alt = button.dataset.photoAlt;
+  lightbox.showModal();
+  const targetRect = image.getBoundingClientRect();
+  const scale = photoLightboxSourceRect.width / targetRect.width;
+  const x = photoLightboxSourceRect.x - (targetRect.left + targetRect.width / 2);
+  const y = photoLightboxSourceRect.y - (targetRect.top + targetRect.height / 2);
+  animatePhotoLightbox(true, image, lightbox, `translate(${x}px, ${y}px) scale(${scale})`);
+}
+
+function closePhotoLightbox() {
+  const lightbox = $("#photo-lightbox");
+  if (!lightbox.open || !photoLightboxSourceRect || photoLightboxClosing) return;
+  photoLightboxClosing = true;
+  const image = $("#photo-lightbox-image");
+  const imageRect = image.getBoundingClientRect();
+  const scale = photoLightboxSourceRect.width / imageRect.width;
+  const x = photoLightboxSourceRect.x - (imageRect.left + imageRect.width / 2);
+  const y = photoLightboxSourceRect.y - (imageRect.top + imageRect.height / 2);
+  animatePhotoLightbox(false, image, lightbox, `translate(${x}px, ${y}px) scale(${scale})`);
+}
+
 function showPlayerHistory(playerId) {
   activePlayerId = playerId;
   renderPlayerProfile(playerId, true);
@@ -342,7 +404,7 @@ function renderPlayerProfile(playerId, scroll = false) {
   $("#history-title").textContent = playerName;
   const initials = `${player.firstName[0] || ""}${player.lastName[0] || ""}`.toUpperCase();
   const profilePhoto = player.photoUrl
-    ? `<button class="photo-expand-button" type="button" data-expand-photo data-photo-url="${escapeHtml(player.photoUrl)}" data-photo-alt="Foto di ${escapeHtml(playerName)}" aria-label="Ingrandisci la foto di ${escapeHtml(playerName)}"><img class="player-profile-photo" src="${escapeHtml(player.photoUrl)}" alt=""></button>`
+    ? `<button class="photo-expand-button" type="button" data-expand-photo data-photo-alt="Foto di ${escapeHtml(playerName)}" aria-label="Ingrandisci la foto di ${escapeHtml(playerName)}"><img class="player-profile-photo" src="${escapeHtml(player.photoUrl)}" alt=""></button>`
     : `<span class="player-profile-placeholder" aria-hidden="true">${escapeHtml(initials)}</span>`;
   const photoControl = state.token
     ? `<label class="player-photo-upload">Carica o cambia foto<input class="photo-file-input" type="file" accept="image/jpeg,image/png,image/webp" data-player-photo data-player-id="${escapeHtml(player.id)}"></label>`
@@ -574,7 +636,7 @@ $("#player-history").addEventListener("submit", async (event) => {
     });
     render();
     showPlayerHistory(playerId);
-    showToast("Ruolo del giocatore aggiornato.");
+    showToast("Ruolo del giocatore e file Excel aggiornati.");
   } catch (error) {
     showToast(error.message, true);
   }
@@ -582,15 +644,25 @@ $("#player-history").addEventListener("submit", async (event) => {
 $("#player-history").addEventListener("click", (event) => {
   const button = event.target.closest("[data-expand-photo]");
   if (!button) return;
-  const dialog = $("#photo-dialog");
-  const image = $("#expanded-player-photo");
-  image.src = button.dataset.photoUrl;
-  image.alt = button.dataset.photoAlt;
-  dialog.showModal();
+  openPhotoLightbox(button);
 });
-$("#photo-dialog-close").addEventListener("click", () => $("#photo-dialog").close());
-$("#photo-dialog").addEventListener("click", (event) => {
-  if (event.target === event.currentTarget) event.currentTarget.close();
+$("#photo-lightbox-close").addEventListener("click", closePhotoLightbox);
+$("#photo-lightbox").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) closePhotoLightbox();
+});
+$("#photo-lightbox").addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closePhotoLightbox();
+});
+$("#photo-lightbox").addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  closePhotoLightbox();
+});
+$("#photo-lightbox").addEventListener("close", () => {
+  $("#photo-lightbox-image").removeAttribute("src");
+  photoLightboxSourceRect = null;
+  photoLightboxClosing = false;
 });
 $("#matches-list").addEventListener("click", (event) => {
   const button = event.target.closest("[data-edit-match-id]");
