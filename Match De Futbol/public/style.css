@@ -117,6 +117,12 @@ input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px #00F0FF25; }
 .booking-row .button-danger { color: var(--navy); background: var(--orange); }
 .booking-row .button-danger:hover { box-shadow: 0 0 14px #FF680040; }
 .booking-empty { margin: 0; color: var(--muted); font-size: 11px; }
+.booking-history { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); }
+.booking-history h3 { margin: 0 0 11px; color: var(--cyan); font-size: 12px; }
+.booking-history-list { display: grid; max-height: 320px; gap: 7px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.booking-history-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 7px; color: var(--ink); background: var(--surface-soft); font-size: 11px; }
+.booking-history-item time { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
+.booking-history-empty { color: var(--muted); font-size: 11px; }
 .players-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 20px 0 9px; }
 .players-heading strong { color: var(--ink); font-size: 12px; }
 .players-heading small { color: var(--muted); font-size: 10px; text-align: right; }
@@ -240,6 +246,7 @@ dialog.photo-lightbox::backdrop { background: #000000d9; backdrop-filter: blur(4
   .entry-row .mvp-cell { font-size: 7px; }
   .booking-rosters { grid-template-columns: 1fr; }
   .booking-fields .button { width: 100%; }
+  .booking-history-item { flex-direction: column; gap: 4px; }
   .matches-list { grid-template-columns: 1fr; }
   footer { padding: 20px 16px; }
 }

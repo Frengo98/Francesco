@@ -330,6 +330,8 @@ function renderBooking() {
     bookingStatus.classList.add("booking-status-empty");
     $("#booking-summary").innerHTML = '<span class="booking-chip">L’amministratore non ha ancora aperto le prenotazioni.</span>';
     $("#booking-rosters").innerHTML = "";
+    $("#booking-history").classList.add("hidden");
+    $("#booking-history-list").innerHTML = "";
     $("#booking-reserve-form").classList.add("hidden");
     return;
   }
@@ -388,6 +390,25 @@ function renderBooking() {
   $("#booking-rosters").innerHTML = `
     <section class="booking-roster"><h3>Posti confermati <span>${confirmed.length}/${booking.capacity}</span></h3><ul class="booking-list">${confirmedRows}</ul></section>
     <section class="booking-roster"><h3>Coda <span>${waiting.length}</span></h3><ul class="booking-list">${waitingRows}</ul></section>`;
+  $("#booking-history").classList.remove("hidden");
+  $("#booking-history-list").innerHTML = booking.history && booking.history.length
+    ? [...booking.history].reverse().map((event) => {
+      const playerName = escapeHtml(event.playerName || "Giocatore");
+      const description = event.action === "added"
+        ? event.actor === "admin"
+          ? `${playerName} è stato aggiunto dall'amministratore`
+          : `${playerName} si è aggiunto`
+        : event.action === "removed"
+          ? event.actor === "admin"
+            ? `${playerName} è stato rimosso dall'amministratore`
+            : `${playerName} ha annullato la prenotazione`
+          : `${playerName}: evento non riconosciuto`;
+      return `<li class="booking-history-item">
+        <span>${description}</span>
+        <time datetime="${escapeHtml(event.createdAt || "")}">${escapeHtml(formatReservationDateTime(event.createdAt))}</time>
+      </li>`;
+    }).join("")
+    : '<li class="booking-history-empty">Le aggiunte e le rimozioni appariranno qui.</li>';
 }
 
 function renderLatestMatch() {

@@ -43,6 +43,10 @@ def new_statistics():
     return dict.fromkeys(STAT_FIELDS, 0)
 
 
+def utc_timestamp():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def historical_statistics(state):
     stored = state.get("historicalStats", {})
     return {
@@ -114,6 +118,15 @@ def client_data(state):
             "capacity": int(booking_state["capacity"]),
             "isOpen": bool(booking_state["isOpen"]),
             "reservations": reservations,
+            "history": [
+                {
+                    "action": event.get("action"),
+                    "playerName": event.get("playerName"),
+                    "actor": event.get("actor"),
+                    "createdAt": event.get("createdAt"),
+                }
+                for event in booking_state.get("history", [])
+            ],
             "availableSpots": max(0, int(booking_state["capacity"]) - confirmed_count),
             "waitingCount": max(0, len(reservations) - int(booking_state["capacity"])),
         }
@@ -358,11 +371,17 @@ class App:
             raise ValueError("Il file dei dati contiene un formato non valido.")
         if not isinstance(self.state["historicalStats"], dict):
             raise ValueError("I totali pregressi nel file dei dati non sono validi.")
-        if self.state["booking"] is not None and (
-            not isinstance(self.state["booking"], dict)
-            or not isinstance(self.state["booking"].get("reservations"), list)
-        ):
-            raise ValueError("I dati della prenotazione nel file non sono validi.")
+        if self.state["booking"] is not None:
+            if (
+                not isinstance(self.state["booking"], dict)
+                or not isinstance(self.state["booking"].get("reservations"), list)
+            ):
+                raise ValueError("I dati della prenotazione nel file non sono validi.")
+            self.state["booking"].setdefault("history", [])
+            if not isinstance(self.state["booking"]["history"], list) or any(
+                not isinstance(event, dict) for event in self.state["booking"]["history"]
+            ):
+                raise ValueError("Lo storico delle prenotazioni nel file non è valido.")
 
     def next_excel_snapshot_path(self):
         timestamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H-%M-%S-%f")
@@ -375,9 +394,7 @@ class App:
         return path
 
     def save_state(self, candidate, update_excel=True):
-        candidate["lastUpdated"] = (
-            datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        )
+        candidate["lastUpdated"] = utc_timestamp()
         json_temp = self.json_path.with_name(self.json_path.name + ".tmp")
         snapshot_path = self.next_excel_snapshot_path() if update_excel else None
         excel_temp = (
@@ -651,7 +668,7 @@ def make_handler(app):
                                 return
                             self.start_booking(body)
                         else:
-                            self.add_booking_reservation(body)
+                            self.add_booking_reservation(body, self.is_admin())
                         return
 
                     if path not in ("/api/players", "/api/matches", "/api/historical") and photo_player_id is None:
@@ -777,6 +794,7 @@ def make_handler(app):
                 "capacity": capacity,
                 "isOpen": True,
                 "reservations": [],
+                "history": [],
             }
             app.save_state(candidate, update_excel=False)
             app.state = candidate
@@ -797,14 +815,18 @@ def make_handler(app):
             app.state = candidate
             self.send_json(200, client_data(app.state))
 
-        def add_booking_reservation(self, body):
+        def add_booking_reservation(self, body, is_admin=False):
             booking = app.state.get("booking")
             if not isinstance(booking, dict) or not booking.get("isOpen"):
                 self.send_json(409, {"error": "Le prenotazioni non sono aperte."})
                 return
 
             player_id = str(body.get("playerId") or "")
-            if not any(str(player["id"]) == player_id for player in app.state["players"]):
+            player = next(
+                (player for player in app.state["players"] if str(player["id"]) == player_id),
+                None,
+            )
+            if player is None:
                 self.send_json(404, {"error": "Giocatore non trovato."})
                 return
             if any(
@@ -815,14 +837,21 @@ def make_handler(app):
                 return
 
             reservation_token = secrets.token_hex(32)
+            created_at = utc_timestamp()
             candidate = copy.deepcopy(app.state)
             candidate["booking"]["reservations"].append(
                 {
                     "playerId": player_id,
                     "cancelToken": reservation_token,
-                    "createdAt": datetime.now(timezone.utc)
-                    .isoformat(timespec="milliseconds")
-                    .replace("+00:00", "Z"),
+                    "createdAt": created_at,
+                }
+            )
+            candidate["booking"].setdefault("history", []).append(
+                {
+                    "action": "added",
+                    "playerName": "{} {}".format(player["firstName"], player["lastName"]),
+                    "actor": "admin" if is_admin else "player",
+                    "createdAt": created_at,
                 }
             )
             app.save_state(candidate, update_excel=False)
@@ -860,6 +889,22 @@ def make_handler(app):
                     return
 
             candidate = copy.deepcopy(app.state)
+            player = next(
+                (item for item in app.state["players"] if str(item["id"]) == player_id),
+                None,
+            )
+            candidate["booking"].setdefault("history", []).append(
+                {
+                    "action": "removed",
+                    "playerName": (
+                        "{} {}".format(player["firstName"], player["lastName"])
+                        if player
+                        else player_id
+                    ),
+                    "actor": "admin" if is_admin else "player",
+                    "createdAt": utc_timestamp(),
+                }
+            )
             candidate["booking"]["reservations"] = [
                 item
                 for item in candidate["booking"]["reservations"]
@@ -1261,7 +1306,7 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
                     if path == "/api/booking":
                         handler_obj.start_booking(data)
                     else:
-                        handler_obj.add_booking_reservation(data)
+                        handler_obj.add_booking_reservation(data, is_admin)
                     return captured.get(
                         "resp", json_response(500, {"error": "Errore imprevisto."})
                     )
