@@ -227,9 +227,7 @@ function renderEntryList() {
     list.innerHTML = '<p class="empty-note">Aggiungi prima i giocatori alla rosa.</p>';
     return;
   }
-  const players = [...state.data.players].sort((first, second) =>
-    `${first.firstName} ${first.lastName}`.localeCompare(`${second.firstName} ${second.lastName}`, "it", { sensitivity: "base" }),
-  );
+  const players = sortPlayersAlphabetically(state.data.players);
   list.innerHTML = `<div class="entry-labels"><span>Giocatore</span><span>Squadra</span><span>Gol</span><span>Ass.</span><span>Aut.</span><span>MVP</span></div>` +
     players.map((player) => `<div class="entry-row" data-player-id="${escapeHtml(player.id)}">
       <label class="entry-player"><input class="entry-selected" type="checkbox"><span>${escapeHtml(player.firstName)} ${escapeHtml(player.lastName)}</span></label>
@@ -309,6 +307,12 @@ function bookingTokenKey(bookingId, playerId) {
   return `bookingReservation:${bookingId}:${playerId}`;
 }
 
+function sortPlayersAlphabetically(players) {
+  return [...players].sort((first, second) =>
+    `${first.firstName} ${first.lastName}`.localeCompare(`${second.firstName} ${second.lastName}`, "it", { sensitivity: "base" }),
+  );
+}
+
 function renderBooking() {
   const booking = state.data.booking;
   const isAdmin = Boolean(state.token);
@@ -342,7 +346,9 @@ function renderBooking() {
   ].map(([label, value]) => `<span class="booking-chip">${label} <strong>${value}</strong></span>`).join("");
 
   const reservedPlayerIds = new Set(booking.reservations.map((reservation) => reservation.playerId));
-  const availablePlayers = state.data.players.filter((player) => !reservedPlayerIds.has(player.id));
+  const availablePlayers = sortPlayersAlphabetically(
+    state.data.players.filter((player) => !reservedPlayerIds.has(player.id)),
+  );
   const reserveForm = $("#booking-reserve-form");
   reserveForm.classList.toggle("hidden", !booking.isOpen || !availablePlayers.length);
   if (booking.isOpen && availablePlayers.length) {
