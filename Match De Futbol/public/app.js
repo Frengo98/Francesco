@@ -107,6 +107,18 @@ function formatDate(value, options = { day: "2-digit", month: "short", year: "nu
   return new Intl.DateTimeFormat("it-IT", options).format(date);
 }
 
+function formatReservationDateTime(value) {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return "Data non disponibile";
+  return new Intl.DateTimeFormat("it-IT", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 function renderUpdatedAt() {
   $("#last-updated").textContent = state.data.lastUpdated
     ? new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeStyle: "short" }).format(new Date(state.data.lastUpdated))
@@ -303,19 +315,25 @@ function renderBooking() {
   const adminControls = $("#booking-admin-controls");
   const startForm = $("#booking-start-form");
   const adminActions = $("#booking-admin-active");
+  const bookingStatus = $("#booking-status");
   adminControls.classList.toggle("hidden", !isAdmin);
   startForm.classList.toggle("hidden", !isAdmin || Boolean(booking && booking.isOpen));
   adminActions.classList.toggle("hidden", !isAdmin || !booking);
 
   if (!booking) {
-    $("#booking-status").textContent = "Nessuna prenotazione aperta";
+    bookingStatus.textContent = "Nessuna prenotazione aperta";
+    bookingStatus.classList.remove("booking-status-open", "booking-status-closed");
+    bookingStatus.classList.add("booking-status-empty");
     $("#booking-summary").innerHTML = '<span class="booking-chip">L’amministratore non ha ancora aperto le prenotazioni.</span>';
     $("#booking-rosters").innerHTML = "";
     $("#booking-reserve-form").classList.add("hidden");
     return;
   }
 
-  $("#booking-status").textContent = `${booking.isOpen ? "Prenotazioni aperte" : "Prenotazioni chiuse"} · ${formatDate(booking.date)}`;
+  bookingStatus.textContent = `${booking.isOpen ? "Prenotazioni aperte" : "Prenotazioni chiuse"} · ${formatDate(booking.date)}`;
+  bookingStatus.classList.remove("booking-status-empty");
+  bookingStatus.classList.toggle("booking-status-open", booking.isOpen);
+  bookingStatus.classList.toggle("booking-status-closed", !booking.isOpen);
   $("#toggle-booking").textContent = booking.isOpen ? "Chiudi prenotazioni" : "Riapri prenotazioni";
   $("#booking-summary").innerHTML = [
     ["Posti disponibili", booking.availableSpots],
@@ -340,11 +358,16 @@ function renderBooking() {
     const queueLabel = reservation.status === "waiting"
       ? `<span>Coda ${reservation.queuePosition}</span>`
       : "<span>Confermato</span>";
+    const removeLabel = isAdmin ? "Elimina" : "Annulla";
+    const removeClass = isAdmin ? "button button-danger" : "button button-quiet";
     const cancelButton = canCancel
-      ? `<button class="button button-quiet" type="button" data-cancel-reservation="${escapeHtml(reservation.playerId)}">Rimuovi</button>`
+      ? `<button class="${removeClass}" type="button" data-cancel-reservation="${escapeHtml(reservation.playerId)}" aria-label="${removeLabel} la prenotazione di ${escapeHtml(reservation.playerName)}">${removeLabel}</button>`
       : "";
     return `<li class="booking-row">
-      <span class="booking-row-name">${escapeHtml(reservation.playerName)}</span>
+      <span class="booking-row-details">
+        <span class="booking-row-name">${escapeHtml(reservation.playerName)}</span>
+        <small class="booking-row-created">Inserito il ${escapeHtml(formatReservationDateTime(reservation.createdAt))}</small>
+      </span>
       <span class="booking-row-meta">${queueLabel}${cancelButton}</span>
     </li>`;
   };

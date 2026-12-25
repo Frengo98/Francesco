@@ -98,6 +98,7 @@ def client_data(state):
                 {
                     "playerId": reservation["playerId"],
                     "playerName": "{} {}".format(player["firstName"], player["lastName"]),
+                    "createdAt": reservation.get("createdAt"),
                     "status": "confirmed" if index < int(booking_state["capacity"]) else "waiting",
                     "queuePosition": (
                         None
@@ -816,7 +817,13 @@ def make_handler(app):
             reservation_token = secrets.token_hex(32)
             candidate = copy.deepcopy(app.state)
             candidate["booking"]["reservations"].append(
-                {"playerId": player_id, "cancelToken": reservation_token}
+                {
+                    "playerId": player_id,
+                    "cancelToken": reservation_token,
+                    "createdAt": datetime.now(timezone.utc)
+                    .isoformat(timespec="milliseconds")
+                    .replace("+00:00", "Z"),
+                }
             )
             app.save_state(candidate, update_excel=False)
             app.state = candidate
