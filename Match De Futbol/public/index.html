@@ -25,26 +25,35 @@
   </header>
 
   <main class="page">
-    <section class="intro">
-      <div>
-        <p class="eyebrow">STAGIONE 2</p>
-        <h1>Numeri in campo.<br><span>Ricordi fuori.</span></h1>
-        <p class="intro-copy">Risultati, presenze e statistiche: tutto lo storico in un unico posto.</p>
-      </div>
-      <div class="update-card">
-        <span class="update-dot"></span>
-        <div><small>ULTIMO AGGIORNAMENTO</small><strong id="last-updated">Nessun aggiornamento</strong></div>
-      </div>
-    </section>
+    <nav id="dashboard-tabs" class="section-nav" role="tablist" aria-label="Sezioni della pagina">
+      <button id="tab-home" class="section-tab" type="button" role="tab" aria-selected="true" aria-controls="home-section" tabindex="0" data-dashboard-tab>Home</button>
+      <button id="tab-booking" class="section-tab" type="button" role="tab" aria-selected="false" aria-controls="booking-section" tabindex="-1" data-dashboard-tab>Prossima partita</button>
+      <button id="tab-latest" class="section-tab" type="button" role="tab" aria-selected="false" aria-controls="latest-section" tabindex="-1" data-dashboard-tab>Ultima partita</button>
+      <button id="tab-ranking" class="section-tab" type="button" role="tab" aria-selected="false" aria-controls="ranking-section" tabindex="-1" data-dashboard-tab>Classifica</button>
+      <button id="tab-archive" class="section-tab" type="button" role="tab" aria-selected="false" aria-controls="archive-section" tabindex="-1" data-dashboard-tab>Archivio</button>
+    </nav>
 
-    <section class="summary" aria-label="Riepilogo">
-      <article class="summary-card"><span>Partite giocate</span><strong id="match-count">0</strong><small>in archivio</small></article>
-      <article class="summary-card"><span>Giocatori</span><strong id="player-count">0</strong><small>attivi</small></article>
-      <article class="summary-card"><span>Gol segnati</span><strong id="goal-count">0</strong><small>totali</small></article>
-      <article class="summary-card"><span>Assist</span><strong id="assist-count">0</strong><small>totali</small></article>
-    </section>
+    <section id="home-section" class="home-panel tab-panel" role="tabpanel" aria-labelledby="tab-home" tabindex="0">
+      <section class="intro">
+        <div>
+          <p class="eyebrow">STAGIONE 2</p>
+          <h1>Numeri in campo.<br><span>Ricordi fuori.</span></h1>
+          <p class="intro-copy">Risultati, presenze e statistiche: tutto lo storico in un unico posto.</p>
+        </div>
+        <div class="update-card">
+          <span class="update-dot"></span>
+          <div><small>ULTIMO AGGIORNAMENTO</small><strong id="last-updated">Nessun aggiornamento</strong></div>
+        </div>
+      </section>
 
-    <section id="management" class="management hidden">
+      <section class="summary" aria-label="Riepilogo">
+        <article class="summary-card"><span>Partite giocate</span><strong id="match-count">0</strong><small>in archivio</small></article>
+        <article class="summary-card"><span>Giocatori</span><strong id="player-count">0</strong><small>attivi</small></article>
+        <article class="summary-card"><span>Gol segnati</span><strong id="goal-count">0</strong><small>totali</small></article>
+        <article class="summary-card"><span>Assist</span><strong id="assist-count">0</strong><small>totali</small></article>
+      </section>
+
+      <section id="management" class="management hidden">
       <div class="section-heading">
         <div><p class="eyebrow">AREA RISERVATA</p><h2>Aggiorna il tabellino</h2></div>
         <span class="admin-badge">● Gestione attiva</span>
@@ -81,11 +90,43 @@
         <div id="historical-list" class="table-wrap historical-table-wrap"></div>
         <button class="button button-primary" type="submit">Salva totali pregressi</button>
       </form>
+      </section>
     </section>
 
-    <section class="content-section">
+    <section id="booking-section" class="content-section booking-section tab-panel hidden" role="tabpanel" aria-labelledby="tab-booking" tabindex="0">
       <div class="section-heading content-heading">
-        <div><p class="eyebrow">ULTIMA GARA</p><h2>Risultati</h2></div>
+        <div><p class="eyebrow">PROSSIMA PARTITA</p><h2>Prenota la prossima partita</h2></div>
+        <span id="booking-status" class="muted-caption">Nessuna prenotazione aperta</span>
+      </div>
+      <div id="booking-admin-controls" class="panel booking-admin-controls hidden">
+        <form id="booking-start-form" class="booking-start-form">
+          <div class="panel-heading"><span class="panel-icon">＋</span><div><h3>Avvia una prenotazione</h3><p>Scegli la data della partita e il numero di posti.</p></div></div>
+          <div class="booking-fields">
+            <label>Data partita<input name="date" type="date" required></label>
+            <label>Posti disponibili<input name="capacity" type="number" min="1" step="1" required value="10"></label>
+            <button class="button button-primary" type="submit">Apri prenotazioni</button>
+          </div>
+        </form>
+        <div id="booking-admin-active" class="booking-admin-active hidden">
+          <button id="toggle-booking" class="button button-quiet" type="button"></button>
+          <button id="load-booking-players" class="button button-primary" type="button">Carica confermati nel modulo partita</button>
+          <small>Potrai modificare liberamente i presenti prima di salvare la partita.</small>
+        </div>
+      </div>
+      <div id="booking-summary" class="booking-summary"></div>
+      <form id="booking-reserve-form" class="panel booking-reserve-form hidden">
+        <label for="booking-player">Prenota un posto o aggiungiti alla coda</label>
+        <div class="booking-fields">
+          <select id="booking-player" name="playerId" required></select>
+          <button id="booking-submit" class="button button-primary" type="submit">Prenota posto</button>
+        </div>
+      </form>
+      <div id="booking-rosters" class="booking-rosters"></div>
+    </section>
+
+    <section id="latest-section" class="content-section tab-panel hidden" role="tabpanel" aria-labelledby="tab-latest" tabindex="0">
+      <div class="section-heading content-heading">
+        <div><p class="eyebrow">ULTIMA GARA</p><h2>Risultati dell'ultima partita</h2></div>
         <span id="latest-match-caption" class="muted-caption">Nessuna partita registrata</span>
       </div>
       <div class="table-wrap">
@@ -107,9 +148,9 @@
       </div>
     </section>
 
-    <section class="content-section">
+    <section id="ranking-section" class="content-section tab-panel hidden" role="tabpanel" aria-labelledby="tab-ranking" tabindex="0">
       <div class="section-heading content-heading">
-        <div><p class="eyebrow">CLASSIFICA</p><h2>Statistiche giocatori</h2></div>
+        <div><p class="eyebrow">CLASSIFICA</p><h2>Classifica giocatori</h2></div>
         <label class="search-box"><span aria-hidden="true">⌕</span><input id="player-search" type="search" placeholder="Cerca giocatore..." aria-label="Cerca giocatore"></label>
       </div>
       <div class="table-wrap">
@@ -133,7 +174,6 @@
         </table>
       </div>
       <p class="table-hint">Seleziona un giocatore per vedere il suo storico partita per partita.</p>
-    </section>
 
     <section id="player-history" class="content-section hidden">
       <div class="section-heading content-heading">
@@ -149,10 +189,11 @@
         </table>
       </div>
     </section>
+    </section>
 
-    <section class="content-section matches-section">
+    <section id="archive-section" class="content-section matches-section tab-panel hidden" role="tabpanel" aria-labelledby="tab-archive" tabindex="0">
       <div class="section-heading content-heading">
-        <div><p class="eyebrow">ARCHIVIO</p><h2>Ultime partite</h2></div>
+        <div><p class="eyebrow">ARCHIVIO</p><h2>Archivio partite</h2></div>
         <span id="match-caption" class="muted-caption">0 partite</span>
       </div>
       <div id="matches-list" class="matches-list"><div class="empty-state"><span>◷</span><p>Le partite registrate appariranno qui.</p></div></div>

@@ -1,4 +1,4 @@
-const state = { data: { players: [], matches: [], historicalMatchCount: 0, lastUpdated: null }, token: sessionStorage.getItem("adminToken") || "" };
+const state = { data: { players: [], matches: [], historicalMatchCount: 0, booking: null, lastUpdated: null }, token: sessionStorage.getItem("adminToken") || "" };
 const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
 const maxPlayerPhotoBytes = 2 * 1024 * 1024;
@@ -98,6 +98,7 @@ function renderAccess() {
   $("#login-open").classList.toggle("hidden", isAdmin);
   $("#logout").classList.toggle("hidden", !isAdmin);
   $("#management").classList.toggle("hidden", !isAdmin);
+  renderBooking();
 }
 
 function formatDate(value, options = { day: "2-digit", month: "short", year: "numeric" }) {
@@ -290,6 +291,74 @@ function renderMatches() {
       ${editButton}
     </article>`;
   }).join("");
+}
+
+function bookingTokenKey(bookingId, playerId) {
+  return `bookingReservation:${bookingId}:${playerId}`;
+}
+
+function renderBooking() {
+  const booking = state.data.booking;
+  const isAdmin = Boolean(state.token);
+  const adminControls = $("#booking-admin-controls");
+  const startForm = $("#booking-start-form");
+  const adminActions = $("#booking-admin-active");
+  adminControls.classList.toggle("hidden", !isAdmin);
+  startForm.classList.toggle("hidden", !isAdmin || Boolean(booking && booking.isOpen));
+  adminActions.classList.toggle("hidden", !isAdmin || !booking);
+
+  if (!booking) {
+    $("#booking-status").textContent = "Nessuna prenotazione aperta";
+    $("#booking-summary").innerHTML = '<span class="booking-chip">L’amministratore non ha ancora aperto le prenotazioni.</span>';
+    $("#booking-rosters").innerHTML = "";
+    $("#booking-reserve-form").classList.add("hidden");
+    return;
+  }
+
+  $("#booking-status").textContent = `${booking.isOpen ? "Prenotazioni aperte" : "Prenotazioni chiuse"} · ${formatDate(booking.date)}`;
+  $("#toggle-booking").textContent = booking.isOpen ? "Chiudi prenotazioni" : "Riapri prenotazioni";
+  $("#booking-summary").innerHTML = [
+    ["Posti disponibili", booking.availableSpots],
+    ["Confermati", booking.reservations.filter((reservation) => reservation.status === "confirmed").length],
+    ["In coda", booking.waitingCount],
+  ].map(([label, value]) => `<span class="booking-chip">${label} <strong>${value}</strong></span>`).join("");
+
+  const reservedPlayerIds = new Set(booking.reservations.map((reservation) => reservation.playerId));
+  const availablePlayers = state.data.players.filter((player) => !reservedPlayerIds.has(player.id));
+  const reserveForm = $("#booking-reserve-form");
+  reserveForm.classList.toggle("hidden", !booking.isOpen || !availablePlayers.length);
+  if (booking.isOpen && availablePlayers.length) {
+    $("#booking-player").innerHTML = `<option value="">Seleziona giocatore</option>${availablePlayers
+      .map((player) => `<option value="${escapeHtml(player.id)}">${escapeHtml(player.firstName)} ${escapeHtml(player.lastName)}</option>`)
+      .join("")}`;
+    $("#booking-submit").textContent = booking.availableSpots ? "Prenota posto" : "Entra in coda";
+  }
+
+  const renderReservation = (reservation) => {
+    const cancelToken = localStorage.getItem(bookingTokenKey(booking.id, reservation.playerId));
+    const canCancel = isAdmin || cancelToken;
+    const queueLabel = reservation.status === "waiting"
+      ? `<span>Coda ${reservation.queuePosition}</span>`
+      : "<span>Confermato</span>";
+    const cancelButton = canCancel
+      ? `<button class="button button-quiet" type="button" data-cancel-reservation="${escapeHtml(reservation.playerId)}">Rimuovi</button>`
+      : "";
+    return `<li class="booking-row">
+      <span class="booking-row-name">${escapeHtml(reservation.playerName)}</span>
+      <span class="booking-row-meta">${queueLabel}${cancelButton}</span>
+    </li>`;
+  };
+  const confirmed = booking.reservations.filter((reservation) => reservation.status === "confirmed");
+  const waiting = booking.reservations.filter((reservation) => reservation.status === "waiting");
+  const confirmedRows = confirmed.length
+    ? confirmed.map(renderReservation).join("")
+    : '<li class="booking-empty">Nessun giocatore prenotato.</li>';
+  const waitingRows = waiting.length
+    ? waiting.map(renderReservation).join("")
+    : '<li class="booking-empty">La coda è vuota.</li>';
+  $("#booking-rosters").innerHTML = `
+    <section class="booking-roster"><h3>Posti confermati <span>${confirmed.length}/${booking.capacity}</span></h3><ul class="booking-list">${confirmedRows}</ul></section>
+    <section class="booking-roster"><h3>Coda <span>${waiting.length}</span></h3><ul class="booking-list">${waitingRows}</ul></section>`;
 }
 
 function renderLatestMatch() {
@@ -506,12 +575,103 @@ $("#login-form").addEventListener("submit", async (event) => {
     loginForm.reset();
     $("#login-dialog").close();
     renderAccess();
+    activateDashboardTab($("#tab-home"));
     if (activePlayerId) renderPlayerProfile(activePlayerId);
     renderEntryList();
     renderHistoricalEditor();
     showToast("Accesso effettuato. Puoi aggiornare i dati.");
   } catch (error) {
     $("#login-error").textContent = error.message;
+  }
+});
+$("#booking-start-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const bookingForm = event.currentTarget;
+  const form = new FormData(bookingForm);
+  if (state.data.booking && !window.confirm("Avviare una nuova prenotazione? La lista della prenotazione precedente verrà sostituita.")) {
+    return;
+  }
+  try {
+    state.data = await request("/api/booking", {
+      method: "POST",
+      body: JSON.stringify({ date: form.get("date"), capacity: form.get("capacity") }),
+    });
+    render();
+    showToast("Prenotazioni aperte.");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+$("#toggle-booking").addEventListener("click", async () => {
+  const isOpen = state.data.booking && state.data.booking.isOpen;
+  try {
+    state.data = await request("/api/booking", {
+      method: "PUT",
+      body: JSON.stringify({ isOpen: !isOpen }),
+    });
+    render();
+    showToast(isOpen ? "Prenotazioni chiuse." : "Prenotazioni riaperte.");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+$("#load-booking-players").addEventListener("click", () => {
+  if (editingMatchId) {
+    showToast("Annulla o salva la modifica della partita prima di caricare le prenotazioni.", true);
+    return;
+  }
+  const confirmedIds = new Set(
+    (state.data.booking?.reservations || [])
+      .filter((reservation) => reservation.status === "confirmed")
+      .map((reservation) => reservation.playerId),
+  );
+  $("#entry-list").querySelectorAll(".entry-row").forEach((row) => {
+    row.querySelector(".entry-selected").checked = confirmedIds.has(row.dataset.playerId);
+  });
+  activateDashboardTab($("#tab-home"));
+  $("#match-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  showToast("Confermati caricati: puoi modificare i presenti prima di salvare.");
+});
+$("#booking-reserve-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const playerId = new FormData(event.currentTarget).get("playerId");
+  try {
+    const result = await request("/api/booking/reservations", {
+      method: "POST",
+      body: JSON.stringify({ playerId }),
+    });
+    localStorage.setItem(
+      bookingTokenKey(result.data.booking.id, playerId),
+      result.cancelToken,
+    );
+    state.data = result.data;
+    render();
+    showToast(
+      state.data.booking.reservations.find((reservation) => reservation.playerId === playerId).status === "confirmed"
+        ? "Prenotazione confermata."
+        : "Aggiunto alla coda.",
+    );
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+$("#booking-rosters").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-cancel-reservation]");
+  if (!button) return;
+  const playerId = button.dataset.cancelReservation;
+  const booking = state.data.booking;
+  const tokenKey = bookingTokenKey(booking.id, playerId);
+  const reservationToken = localStorage.getItem(tokenKey) || "";
+  try {
+    state.data = await request(`/api/booking/reservations/${encodeURIComponent(playerId)}`, {
+      method: "DELETE",
+      headers: reservationToken ? { "X-Reservation-Token": reservationToken } : {},
+    });
+    localStorage.removeItem(tokenKey);
+    render();
+    showToast("Prenotazione rimossa. La coda è stata aggiornata.");
+  } catch (error) {
+    showToast(error.message, true);
   }
 });
 $("#player-form").addEventListener("submit", async (event) => {
@@ -666,7 +826,38 @@ $("#photo-lightbox").addEventListener("close", () => {
 });
 $("#matches-list").addEventListener("click", (event) => {
   const button = event.target.closest("[data-edit-match-id]");
-  if (button && state.token) editMatch(button.dataset.editMatchId);
+  if (button && state.token) {
+    activateDashboardTab($("#tab-home"));
+    editMatch(button.dataset.editMatchId);
+  }
+});
+const dashboardTabs = Array.from($("#dashboard-tabs").querySelectorAll("[data-dashboard-tab]"));
+function activateDashboardTab(selectedTab) {
+  dashboardTabs.forEach((tab) => {
+    const selected = tab === selectedTab;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    document.getElementById(tab.getAttribute("aria-controls")).classList.toggle("hidden", !selected);
+  });
+}
+$("#dashboard-tabs").addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-dashboard-tab]");
+  if (tab) activateDashboardTab(tab);
+});
+$("#dashboard-tabs").addEventListener("keydown", (event) => {
+  const currentTab = event.target.closest("[data-dashboard-tab]");
+  if (!currentTab) return;
+  const currentIndex = dashboardTabs.indexOf(currentTab);
+  let nextIndex;
+  if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % dashboardTabs.length;
+  else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + dashboardTabs.length) % dashboardTabs.length;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = dashboardTabs.length - 1;
+  else return;
+  event.preventDefault();
+  const nextTab = dashboardTabs[nextIndex];
+  activateDashboardTab(nextTab);
+  nextTab.focus();
 });
 $("#player-search").addEventListener("input", renderPlayers);
 $("#close-history").addEventListener("click", () => {
@@ -674,6 +865,7 @@ $("#close-history").addEventListener("click", () => {
   $("#player-history").classList.add("hidden");
 });
 $("#match-form").elements.date.value = new Date().toISOString().slice(0, 10);
+$("#booking-start-form").elements.date.value = new Date().toISOString().slice(0, 10);
 
 loadData().catch((error) => {
   showToast(error.message, true);

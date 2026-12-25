@@ -2,6 +2,8 @@
 
 App locale per registrare i risultati settimanali e le statistiche individuali. Chi visita l'app può consultare dati e storico; solo chi conosce la password amministratore può inserire giocatori e partite.
 
+La schermata principale include una **Home** con riepilogo dei totali e le sezioni **Prossima partita**, **Ultima partita**, **Classifica** e **Archivio**, selezionabili dal menu orizzontale.
+
 ## Avvio su Windows
 
 1. Apri il Prompt dei comandi nella cartella `app`.
@@ -17,6 +19,8 @@ App locale per registrare i risultati settimanali e le statistiche individuali. 
 I dati vengono salvati in `app\data\partite.json`, che è la fonte principale. Ogni modifica che aggiorna le statistiche (giocatori, partite o totali pregressi) genera un nuovo Excel completo, per esempio `statistiche_partite_2026-12-16_17-21-12-123456.xlsx`, con i fogli **Statistiche**, **Partite** e **Dettaglio**. Le copie precedenti e l'eventuale `statistiche_partite.xlsx` non vengono sovrascritte; la copia più recente è quella con data e ora maggiori. Le nuove copie sono generate dai dati JSON: eventuali modifiche fatte solo nell'Excel non vengono importate. Il caricamento o la sostituzione di una sola foto non genera una copia Excel, perché non cambia le statistiche.
 
 Durante l'inserimento di un giocatore puoi aggiungere il suo ruolo e una foto JPG, PNG o WebP fino a 2 MB. L'immagine viene convertita in JPEG e salvata in `app\data\player_photos` con un nome basato su nome e cognome. Per i giocatori già presenti, accedi come amministratore e apri il profilo cliccando sul nome in classifica: da lì puoi modificare il ruolo e usare **Carica o cambia foto**. Nel profilo puoi cliccare sulla foto per ingrandirla. Il ruolo viene mostrato anche in classifica e nel foglio Excel **Statistiche**; modificarlo non cambia i dati dello storico.
+
+Per la prossima partita, l'amministratore può aprire le prenotazioni indicando data e numero di posti. Tutti possono vedere i confermati, i posti disponibili e la coda; chi si prenota può rimuovere la propria prenotazione dal browser con cui l'ha effettuata, mentre l'amministratore può rimuovere qualsiasi nome. Se si libera un posto, il primo della coda diventa automaticamente confermato. Prima di registrare la gara, l'amministratore può caricare i confermati nel modulo partita e modificare liberamente i presenti. Le prenotazioni sono salvate nel JSON e non modificano Excel o statistiche; avviando una nuova prenotazione, la lista precedente viene sostituita.
 
 Il sito include un manifest e le icone per poter essere aggiunto alla schermata Home. Da `http://localhost` è possibile installarlo dal menu del browser; per installarlo da un altro dispositivo tramite Internet serve un indirizzo HTTPS (ad esempio il link HTTPS del tunnel qui sotto). Su iPhone/iPad, apri il sito in Safari e scegli **Condividi → Aggiungi alla schermata Home**.
 

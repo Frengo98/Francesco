@@ -86,6 +86,36 @@ def client_data(state):
     statistics = player_statistics(state)
     historical = historical_statistics(state)
     players_by_id = {str(player["id"]): player for player in state["players"]}
+    booking_state = state.get("booking")
+    booking = None
+    if isinstance(booking_state, dict):
+        reservations = []
+        for index, reservation in enumerate(booking_state.get("reservations", [])):
+            player = players_by_id.get(str(reservation["playerId"]))
+            if player is None:
+                continue
+            reservations.append(
+                {
+                    "playerId": reservation["playerId"],
+                    "playerName": "{} {}".format(player["firstName"], player["lastName"]),
+                    "status": "confirmed" if index < int(booking_state["capacity"]) else "waiting",
+                    "queuePosition": (
+                        None
+                        if index < int(booking_state["capacity"])
+                        else index - int(booking_state["capacity"]) + 1
+                    ),
+                }
+            )
+        confirmed_count = min(len(reservations), int(booking_state["capacity"]))
+        booking = {
+            "id": booking_state["id"],
+            "date": booking_state["date"],
+            "capacity": int(booking_state["capacity"]),
+            "isOpen": bool(booking_state["isOpen"]),
+            "reservations": reservations,
+            "availableSpots": max(0, int(booking_state["capacity"]) - confirmed_count),
+            "waitingCount": max(0, len(reservations) - int(booking_state["capacity"])),
+        }
     players = [
         {
             "id": player["id"],
@@ -138,6 +168,7 @@ def client_data(state):
         "players": players,
         "matches": matches,
         "historicalMatchCount": int(state.get("historicalMatchCount", 0)),
+        "booking": booking,
         "lastUpdated": state["lastUpdated"],
     }
 
@@ -315,6 +346,7 @@ class App:
             raise ValueError("Il file dei dati deve contenere un oggetto JSON.")
         self.state.setdefault("players", [])
         self.state.setdefault("matches", [])
+        self.state.setdefault("booking", None)
         self.state.setdefault("lastUpdated", None)
         if "historicalMatchCount" not in self.state:
             self.state["historicalMatchCount"] = (
@@ -325,6 +357,11 @@ class App:
             raise ValueError("Il file dei dati contiene un formato non valido.")
         if not isinstance(self.state["historicalStats"], dict):
             raise ValueError("I totali pregressi nel file dei dati non sono validi.")
+        if self.state["booking"] is not None and (
+            not isinstance(self.state["booking"], dict)
+            or not isinstance(self.state["booking"].get("reservations"), list)
+        ):
+            raise ValueError("I dati della prenotazione nel file non sono validi.")
 
     def next_excel_snapshot_path(self):
         timestamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H-%M-%S-%f")
@@ -594,6 +631,28 @@ def make_handler(app):
                         self.send_json(200, {"token": token})
                         return
 
+                    if path in ("/api/booking", "/api/booking/reservations"):
+                        if int(self.headers.get("Content-Length", "0")) > MAX_JSON_REQUEST_BYTES:
+                            self.send_json(
+                                413,
+                                {"error": "La richiesta supera la dimensione massima consentita."},
+                            )
+                            return
+                        body = self.read_json()
+                        if not isinstance(body, dict):
+                            self.send_json(400, {"error": "Richiesta non valida."})
+                            return
+                        if path == "/api/booking":
+                            if not self.is_admin():
+                                self.send_json(
+                                    401, {"error": "Accesso amministratore richiesto."}
+                                )
+                                return
+                            self.start_booking(body)
+                        else:
+                            self.add_booking_reservation(body)
+                        return
+
                     if path not in ("/api/players", "/api/matches", "/api/historical") and photo_player_id is None:
                         self.send_json(404, {"error": "Risorsa non trovata."})
                         return
@@ -622,6 +681,25 @@ def make_handler(app):
             try:
                 with app.lock:
                     path = urlsplit(self.path).path
+                    if path == "/api/booking":
+                        if not self.is_admin():
+                            self.send_json(
+                                401, {"error": "Accesso amministratore richiesto."}
+                            )
+                            return
+                        if int(self.headers.get("Content-Length", "0")) > MAX_JSON_REQUEST_BYTES:
+                            self.send_json(
+                                413,
+                                {"error": "La richiesta supera la dimensione massima consentita."},
+                            )
+                            return
+                        body = self.read_json()
+                        if not isinstance(body, dict):
+                            self.send_json(400, {"error": "Richiesta non valida."})
+                            return
+                        self.set_booking_status(body)
+                        return
+
                     player_prefix = "/api/players/"
                     if path.startswith(player_prefix) and path[len(player_prefix):]:
                         if not self.is_admin():
@@ -654,6 +732,135 @@ def make_handler(app):
                     self.update_match(body, unquote(path[len(match_prefix):]))
             except Exception as error:
                 self.report_failure(error)
+
+        def do_DELETE(self):
+            try:
+                with app.lock:
+                    path = urlsplit(self.path).path
+                    reservation_prefix = "/api/booking/reservations/"
+                    if not path.startswith(reservation_prefix) or not path[len(reservation_prefix):]:
+                        self.send_json(404, {"error": "Risorsa non trovata."})
+                        return
+                    player_id = unquote(path[len(reservation_prefix):])
+                    reservation_token = self.headers.get("X-Reservation-Token", "")
+                    self.remove_booking_reservation(
+                        player_id,
+                        reservation_token,
+                        self.is_admin(),
+                    )
+            except Exception as error:
+                self.report_failure(error)
+
+        def start_booking(self, body):
+            if isinstance(app.state.get("booking"), dict) and app.state["booking"].get("isOpen"):
+                self.send_json(409, {"error": "Chiudi la prenotazione corrente prima di avviarne un'altra."})
+                return
+            try:
+                parsed_date = datetime.strptime(str(body.get("date")), "%Y-%m-%d")
+                if parsed_date.strftime("%Y-%m-%d") != body.get("date"):
+                    raise ValueError
+                capacity = parse_non_negative_integer(body.get("capacity"))
+                if capacity < 1:
+                    raise ValueError
+            except (TypeError, ValueError):
+                self.send_json(
+                    400,
+                    {"error": "Inserisci una data valida e un numero di posti maggiore di zero."},
+                )
+                return
+
+            candidate = copy.deepcopy(app.state)
+            candidate["booking"] = {
+                "id": secrets.token_hex(16),
+                "date": parsed_date.strftime("%Y-%m-%d"),
+                "capacity": capacity,
+                "isOpen": True,
+                "reservations": [],
+            }
+            app.save_state(candidate, update_excel=False)
+            app.state = candidate
+            self.send_json(201, client_data(app.state))
+
+        def set_booking_status(self, body):
+            is_open = body.get("isOpen")
+            if not isinstance(is_open, bool):
+                self.send_json(400, {"error": "Lo stato della prenotazione non è valido."})
+                return
+            if not isinstance(app.state.get("booking"), dict):
+                self.send_json(404, {"error": "Nessuna prenotazione da aggiornare."})
+                return
+
+            candidate = copy.deepcopy(app.state)
+            candidate["booking"]["isOpen"] = is_open
+            app.save_state(candidate, update_excel=False)
+            app.state = candidate
+            self.send_json(200, client_data(app.state))
+
+        def add_booking_reservation(self, body):
+            booking = app.state.get("booking")
+            if not isinstance(booking, dict) or not booking.get("isOpen"):
+                self.send_json(409, {"error": "Le prenotazioni non sono aperte."})
+                return
+
+            player_id = str(body.get("playerId") or "")
+            if not any(str(player["id"]) == player_id for player in app.state["players"]):
+                self.send_json(404, {"error": "Giocatore non trovato."})
+                return
+            if any(
+                str(item["playerId"]) == player_id
+                for item in booking["reservations"]
+            ):
+                self.send_json(409, {"error": "Questo giocatore è già prenotato o in coda."})
+                return
+
+            reservation_token = secrets.token_hex(32)
+            candidate = copy.deepcopy(app.state)
+            candidate["booking"]["reservations"].append(
+                {"playerId": player_id, "cancelToken": reservation_token}
+            )
+            app.save_state(candidate, update_excel=False)
+            app.state = candidate
+            self.send_json(
+                201,
+                {
+                    "data": client_data(app.state),
+                    "cancelToken": reservation_token,
+                },
+            )
+
+        def remove_booking_reservation(self, player_id, reservation_token, is_admin):
+            booking = app.state.get("booking")
+            if not isinstance(booking, dict):
+                self.send_json(404, {"error": "Nessuna prenotazione attiva."})
+                return
+            reservation = next(
+                (
+                    item
+                    for item in booking["reservations"]
+                    if str(item["playerId"]) == player_id
+                ),
+                None,
+            )
+            if reservation is None:
+                self.send_json(404, {"error": "Prenotazione non trovata."})
+                return
+            if not is_admin:
+                stored_token = str(reservation.get("cancelToken", ""))
+                if not reservation_token.isascii() or not secrets.compare_digest(
+                    stored_token, reservation_token
+                ):
+                    self.send_json(401, {"error": "Non puoi annullare questa prenotazione."})
+                    return
+
+            candidate = copy.deepcopy(app.state)
+            candidate["booking"]["reservations"] = [
+                item
+                for item in candidate["booking"]["reservations"]
+                if str(item["playerId"]) != player_id
+            ]
+            app.save_state(candidate, update_excel=False)
+            app.state = candidate
+            self.send_json(200, client_data(app.state))
 
         def update_player_role(self, body, player_id):
             player = next(
@@ -1023,6 +1230,35 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
                     app.tokens.add(token)
                     return json_response(200, {"token": token})
 
+                if path in ("/api/booking", "/api/booking/reservations"):
+                    token = norm_headers.get("x-admin-token", "")
+                    is_admin = bool(token) and token in app.tokens
+                    if path == "/api/booking" and not is_admin:
+                        return json_response(
+                            401, {"error": "Accesso amministratore richiesto."}
+                        )
+                    if len(body_bytes) > MAX_JSON_REQUEST_BYTES:
+                        return json_response(
+                            413,
+                            {"error": "La richiesta supera la dimensione massima consentita."},
+                        )
+                    data = json.loads(body_bytes.decode("utf-8"))
+                    if not isinstance(data, dict):
+                        return json_response(400, {"error": "Richiesta non valida."})
+                    captured = {}
+                    helper_cls = make_handler(app)
+                    handler_obj = object.__new__(helper_cls)
+                    handler_obj.send_json = lambda status, value: captured.update(
+                        {"resp": json_response(status, value)}
+                    )
+                    if path == "/api/booking":
+                        handler_obj.start_booking(data)
+                    else:
+                        handler_obj.add_booking_reservation(data)
+                    return captured.get(
+                        "resp", json_response(500, {"error": "Errore imprevisto."})
+                    )
+
                 if path not in ("/api/players", "/api/matches", "/api/historical") and photo_player_id is None:
                     return json_response(404, {"error": "Risorsa non trovata."})
 
@@ -1057,6 +1293,31 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
                 )
 
             if method == "PUT":
+                if path == "/api/booking":
+                    token = norm_headers.get("x-admin-token", "")
+                    if not token or token not in app.tokens:
+                        return json_response(
+                            401, {"error": "Accesso amministratore richiesto."}
+                        )
+                    if len(body_bytes) > MAX_JSON_REQUEST_BYTES:
+                        return json_response(
+                            413,
+                            {"error": "La richiesta supera la dimensione massima consentita."},
+                        )
+                    data = json.loads(body_bytes.decode("utf-8"))
+                    if not isinstance(data, dict):
+                        return json_response(400, {"error": "Richiesta non valida."})
+                    captured = {}
+                    helper_cls = make_handler(app)
+                    handler_obj = object.__new__(helper_cls)
+                    handler_obj.send_json = lambda status, value: captured.update(
+                        {"resp": json_response(status, value)}
+                    )
+                    handler_obj.set_booking_status(data)
+                    return captured.get(
+                        "resp", json_response(500, {"error": "Errore imprevisto."})
+                    )
+
                 player_prefix = "/api/players/"
                 if path.startswith(player_prefix) and path[len(player_prefix):]:
                     token = norm_headers.get("x-admin-token", "")
@@ -1102,6 +1363,28 @@ def dispatch_request(app, method, raw_path, headers, body_bytes):
                 match_id = unquote(path[len(match_prefix):])
                 handler_obj.update_match(data, match_id)
 
+                return captured.get(
+                    "resp", json_response(500, {"error": "Errore imprevisto."})
+                )
+
+            if method == "DELETE":
+                reservation_prefix = "/api/booking/reservations/"
+                if not path.startswith(reservation_prefix) or not path[len(reservation_prefix):]:
+                    return json_response(404, {"error": "Risorsa non trovata."})
+                token = norm_headers.get("x-admin-token", "")
+                is_admin = bool(token) and token in app.tokens
+                reservation_token = norm_headers.get("x-reservation-token", "")
+                captured = {}
+                helper_cls = make_handler(app)
+                handler_obj = object.__new__(helper_cls)
+                handler_obj.send_json = lambda status, value: captured.update(
+                    {"resp": json_response(status, value)}
+                )
+                handler_obj.remove_booking_reservation(
+                    unquote(path[len(reservation_prefix):]),
+                    reservation_token,
+                    is_admin,
+                )
                 return captured.get(
                     "resp", json_response(500, {"error": "Errore imprevisto."})
                 )
